@@ -1,5 +1,6 @@
 """Section image upload and deletion routes."""
 import asyncio
+import logging
 import mimetypes
 import tempfile
 import uuid
@@ -15,7 +16,13 @@ from database.initialization import SessionLocal
 from database.models import Section, State
 from routers.sections import SectionOut, section_out
 from media.image_validation import validate_image_bytes
-from media.cinematic_assets import search_and_download
+from media.cinematic_assets import (
+    CommonsDownloadFailed,
+    CommonsSearchUnavailable,
+    search_and_download,
+)
+
+log = logging.getLogger("api.images")
 
 router = APIRouter(prefix="/scripts/{script_id}/sections/{position}/image", tags=["images"])
 
@@ -84,6 +91,10 @@ async def set_section_image(
                     .values(final_video_status="outdated")
                 )
                 updated = current
+        # SQLAlchemy's onupdate=func.now() can expire updated_at after the flush.
+        # Refresh while the session is still open before section_out reads the object.
+        if updated is not None:
+            await session.refresh(updated)
 
     if conflict:
         await storage.delete_quiet(IMAGES_BUCKET, [path])
@@ -99,7 +110,7 @@ async def remove_section_image(script_id: uuid.UUID, position: int):
     deps.require_idle(state)
     section = await deps.section_or_404(script_id, position)
     if section.video_status == "processing":
-        raise HTTPException(409, "wait for the current scene render to finish before changing images")
+        raise HTTPException(409, "wait for the current scene preview to finish before changing images")
     revision = section.content_rev
     old_path = None
     updated = None
@@ -129,12 +140,13 @@ async def remove_section_image(script_id: uuid.UUID, position: int):
                     .values(final_video_status="outdated")
                 )
                 updated = current
+        if updated is not None:
+            await session.refresh(updated)
 
     if conflict:
         raise HTTPException(*conflict)
     await storage.delete_quiet(IMAGES_BUCKET, [old_path])
     return await section_out(updated)
-
 
 
 @router.post("/reroll", response_model=SectionOut)
@@ -146,17 +158,38 @@ async def reroll_section_image(script_id: uuid.UUID, position: int):
     if section.video_status == "processing":
         raise HTTPException(409, "wait for the current section preview to finish before changing images")
 
-    query = section.image_prompt or section.title or section.text[:180]
+    # Try the generated visual prompt first, then the section title and narration.
+    # A stale or over-specific image_prompt must not block the simpler fallbacks.
+    queries = [section.image_prompt, section.title, section.text[:180]]
     previous_title = (section.image_metadata or {}).get("title")
     with tempfile.TemporaryDirectory(prefix="commons-reroll-") as temp_dir:
-        asset = await asyncio.to_thread(
-            search_and_download,
-            query,
-            Path(temp_dir),
-            f"section-{position}-{uuid.uuid4().hex[:6]}",
-            {previous_title} if previous_title else set(),
-        )
+        try:
+            asset = await asyncio.to_thread(
+                search_and_download,
+                queries,
+                Path(temp_dir),
+                f"section-{position}-{uuid.uuid4().hex[:6]}",
+                {previous_title} if previous_title else set(),
+            )
+        except CommonsSearchUnavailable as exc:
+            log.warning(
+                "Wikimedia Commons unavailable for script=%s section=%s: %s",
+                script_id, position, exc,
+            )
+            raise HTTPException(
+                502, "Wikimedia Commons is temporarily unavailable. Please try again."
+            ) from exc
+        except CommonsDownloadFailed as exc:
+            log.warning(
+                "Wikimedia Commons downloads failed for script=%s section=%s: %s",
+                script_id, position, exc,
+            )
+            raise HTTPException(
+                502, "Commons images were found, but their files could not be downloaded. Please try again."
+            ) from exc
+
         if not asset:
+            log.info("No eligible alternative Commons image for script=%s section=%s", script_id, position)
             raise HTTPException(
                 404,
                 "No different freely reusable image was found. Try again or upload your own image.",
@@ -164,12 +197,18 @@ async def reroll_section_image(script_id: uuid.UUID, position: int):
         local = Path(asset["path"])
         suffix = local.suffix.lower() or ".jpg"
         path = f"{script_id}/{section.id}-commons-{uuid.uuid4().hex[:10]}{suffix}"
-        await storage.upload_file(
-            IMAGES_BUCKET,
-            path,
-            local,
-            mimetypes.guess_type(local.name)[0] or "image/jpeg",
-        )
+        try:
+            await storage.upload_file(
+                IMAGES_BUCKET,
+                path,
+                local,
+                mimetypes.guess_type(local.name)[0] or "image/jpeg",
+            )
+        except Exception as exc:
+            log.exception("Commons image found but storage upload failed for script=%s section=%s", script_id, position)
+            raise HTTPException(
+                502, "An image was found, but it could not be saved to storage. Please try again."
+            ) from exc
 
     old_path = None
     updated = None
@@ -192,7 +231,7 @@ async def reroll_section_image(script_id: uuid.UUID, position: int):
                 "license": asset.get("license"),
                 "license_url": asset.get("license_url"),
                 "source_url": asset.get("source_url"),
-                "query": asset.get("query") or query,
+                "query": asset.get("query") or next((q for q in queries if q), ""),
             }
             current.content_rev += 1
             current.video_status = "pending"
@@ -203,6 +242,8 @@ async def reroll_section_image(script_id: uuid.UUID, position: int):
                 .values(final_video_status="outdated")
             )
             updated = current
+        if updated is not None:
+            await session.refresh(updated)
 
     if old_path and old_path != path:
         await storage.delete_quiet(IMAGES_BUCKET, [old_path])
