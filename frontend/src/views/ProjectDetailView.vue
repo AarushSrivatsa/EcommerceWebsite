@@ -161,11 +161,12 @@ const rendering = computed(() => sections.value.some((s) => s.videoStatus === 'p
 const canBuild = computed(() =>
   !busy.value &&
   !writing.value &&
-  !rendering.value &&
   sections.value.length > 0 &&
   sections.value.every((section) => !!section.imageUrl) &&
   videoStatus.value !== 'processing'
 )
+const processingSections = computed(() => sections.value.filter((section) => section.videoStatus === 'processing').length)
+const missingImageSections = computed(() => sections.value.filter((section) => !section.imageUrl).length)
 async function renderSection(position: number) {
   renderingSection.value = position
   try {
@@ -281,6 +282,31 @@ async function removeProject() {
           <button v-if="!writing" class="secondary-action" @click="adding = true"><AppIcon name="plus" :size="15" /> Add section</button>
         </div>
 
+        <div v-if="sections.length" class="build-panel project-build-sticky">
+          <div class="build-panel-copy">
+            <span class="build-panel-icon"><AppIcon name="film" :size="18" /></span>
+            <div>
+              <strong v-if="videoStatus === 'processing'">Building your finished video</strong>
+              <strong v-else-if="videoStatus === 'ready'">Your finished video is ready</strong>
+              <strong v-else-if="videoStatus === 'failed'">Your video needs another build</strong>
+              <strong v-else>Images selected — create your video</strong>
+              <p v-if="writing">Wait for script generation to finish before building the video.</p>
+              <p v-else-if="missingImageSections">{{ missingImageSections }} section(s) still need an image before the video can be built.</p>
+              <p v-else-if="processingSections">{{ processingSections }} section preview(s) are rendering. Generate video will wait for them, finish any remaining scenes, and stitch the narrated MP4.</p>
+              <p v-else>Generate video renders any unfinished section previews and combines every scene with narration into one MP4.</p>
+            </div>
+          </div>
+          <div class="build-panel-actions">
+            <button v-if="videoStatus === 'ready'" class="secondary-action" @click="tab = 'video'">
+              <AppIcon name="play" :size="15" /> Watch video
+            </button>
+            <button :disabled="!canBuild" class="primary-action" @click="buildVideo">
+              <AppIcon :name="videoStatus === 'processing' ? 'loader' : 'film'" :size="15" :class="{ 'animate-spin': videoStatus === 'processing' }" />
+              {{ videoStatus === 'processing' ? 'Building…' : videoStatus === 'ready' || videoStatus === 'outdated' ? 'Regenerate video' : videoStatus === 'failed' ? 'Retry video build' : 'Generate video' }}
+            </button>
+          </div>
+        </div>
+
         <ul class="project-sections">
           <li v-for="s in sections" :key="s.position" class="section-card">
             <div class="section-card-top">
@@ -365,21 +391,7 @@ async function removeProject() {
           </li>
         </ul>
 
-        <div v-if="sections.length" class="build-panel">
-          <div class="build-panel-copy">
-            <span class="build-panel-icon"><AppIcon name="film" :size="18" /></span>
-            <div><strong>Generate your video</strong>
-              <p>Renders unfinished section previews and joins them into one video. Every section fades in and out with its narration.</p>
-              <p v-if="sections.some((section) => !section.imageUrl)" class="field-hint">Find or upload an image for every section before generating the video.</p>
-            </div>
-          </div>
-          <div class="build-panel-actions">
-            <button :disabled="!canBuild" class="primary-action" @click="buildVideo">
-              <AppIcon :name="videoStatus === 'processing' ? 'loader' : 'sparkles'" :size="15" :class="{ 'animate-spin': videoStatus === 'processing' }" />
-              {{ videoStatus === 'ready' ? 'Regenerate video' : 'Generate video' }}
-            </button>
-          </div>
-        </div>
+
       </section>
 
       <section v-else-if="tab === 'video'" class="final-video-page">

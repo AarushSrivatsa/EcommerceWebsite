@@ -980,3 +980,21 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .section-image-actions button { flex: 1 1 auto; justify-content: center; }
 }
 
+/* Keep the final-video action in reach while the user scrolls through sections. */
+.project-build-sticky {
+  position: sticky;
+  bottom: 12px;
+  z-index: 25;
+  margin: 0 0 13px;
+  background: rgb(32 30 48 / 94%);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 26px rgb(0 0 0 / 0.28);
+}
+.project-build-sticky .build-panel-copy { min-width: 0; }
+.project-build-sticky .build-panel-copy > div { min-width: 0; }
+.project-build-sticky .build-panel-copy p { max-width: 680px; line-height: 1.5; }
+@media (max-width: 640px) {
+  .project-build-sticky { align-items: stretch; flex-direction: column; }
+  .project-build-sticky .build-panel-actions { justify-content: stretch; }
+  .project-build-sticky .build-panel-actions > button { flex: 1 1 auto; justify-content: center; }
+}
