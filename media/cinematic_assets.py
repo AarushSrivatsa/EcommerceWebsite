@@ -160,11 +160,14 @@ def search_and_download(
     destination_dir: pathlib.Path,
     asset_id: str,
     exclude_titles: set[str] | None = None,
+    *,
+    raise_errors: bool = False,
 ) -> dict | None:
     """Find and download the best reusable Commons image, including attribution.
 
-    Returns None only when successful searches yield no eligible candidates. Raises
-    a typed exception when the search service or every candidate download fails.
+    Returns None when no image can be sourced. Set raise_errors=True to distinguish
+    an unavailable search service and failed downloads from a genuine no-match result.
+    The default preserves the best-effort behavior used by normal section generation.
     """
     search_queries = _query_variants(query)
     if not search_queries:
@@ -247,7 +250,10 @@ def search_and_download(
     )
 
     if successful_searches == 0 and failed_searches:
-        raise CommonsSearchUnavailable("All Wikimedia Commons search requests failed")
+        if raise_errors:
+            raise CommonsSearchUnavailable("All Wikimedia Commons search requests failed")
+        log.warning("Commons unavailable; continuing without an automatic image")
+        return None
     if not candidates:
         return None
 
@@ -292,9 +298,10 @@ def search_and_download(
         }
 
     if download_attempts:
-        raise CommonsDownloadFailed(
-            f"All {download_attempts} eligible Commons image downloads failed"
-        )
+        message = f"All {download_attempts} eligible Commons image downloads failed"
+        if raise_errors:
+            raise CommonsDownloadFailed(message)
+        log.warning("%s; continuing without an automatic image", message)
     return None
 
 

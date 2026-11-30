@@ -170,6 +170,7 @@ async def reroll_section_image(script_id: uuid.UUID, position: int):
                 Path(temp_dir),
                 f"section-{position}-{uuid.uuid4().hex[:6]}",
                 {previous_title} if previous_title else set(),
+                raise_errors=True,
             )
         except CommonsSearchUnavailable as exc:
             log.warning(
