@@ -1,6 +1,8 @@
 """Phonon voice generation and still-image video rendering helpers."""
 from __future__ import annotations
 
+import json
+import logging
 import os
 import re
 import subprocess
@@ -9,6 +11,8 @@ from pathlib import Path
 
 
 import memory
+
+log = logging.getLogger("media.voice")
 
 
 # Phonon configuration. The model and voice can be overridden through environment variables.
@@ -539,6 +543,102 @@ def _make_title_frame(
     return output_path
 
 
+def _build_still_image_video(
+    image_path: Path,
+    audio_path: Path,
+    video_path: Path,
+    duration_sec: float,
+    size: tuple[int, int] = VIDEO_SIZE,
+    fps: int = VIDEO_FPS,
+    fade_duration: float = 0.6,
+) -> None:
+    """Render a still image as a real continuous video stream alongside narration.
+
+    A looped image input is intentionally used instead of the concat demuxer here.
+    It guarantees one video frame per output tick for the full narration duration.
+    """
+    width, height = size
+    media_duration = max(0.1, float(duration_sec))
+    fade = max(0.0, min(float(fade_duration), media_duration / 3))
+    lead_silence = min(0.12, fade / 4) if fade > 0 else 0.0
+    tail_silence = min(0.30, fade / 2) if fade > 0 else 0.0
+    total_duration = media_duration + lead_silence + tail_silence
+
+    video_filter = (
+        f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,"
+        "setsar=1,format=yuv420p"
+    )
+    audio_filter = None
+    if fade > 0:
+        fade_out_start = total_duration - fade
+        video_filter += (
+            f",fade=t=in:st=0:d={fade:.4f}"
+            f",fade=t=out:st={fade_out_start:.4f}:d={fade:.4f}"
+        )
+        lead_ms = int(round(lead_silence * 1000))
+        audio_fade_in = max(0.01, fade - lead_silence)
+        audio_filter = (
+            f"adelay={lead_ms}:all=1,"
+            f"apad=pad_dur={tail_silence:.4f},"
+            f"afade=t=in:st={lead_silence:.4f}:d={audio_fade_in:.4f},"
+            f"afade=t=out:st={fade_out_start:.4f}:d={fade:.4f}"
+        )
+
+    command = [
+        "ffmpeg", "-y", "-loglevel", "error",
+        "-loop", "1", "-framerate", str(fps), "-i", str(image_path),
+        "-i", str(audio_path),
+        "-map", "0:v:0", "-map", "1:a:0",
+        "-vf", video_filter,
+        * (["-af", audio_filter] if audio_filter else []),
+        "-filter_threads", "1", "-filter_complex_threads", "1",
+        "-r", str(fps),
+        "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage",
+        "-x264-params", "rc-lookahead=0:sync-lookahead=0:bframes=0",
+        "-threads", "1", "-crf", "20", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "192k",
+        "-movflags", "+faststart",
+        "-t", f"{total_duration:.4f}",
+        str(video_path),
+    ]
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode:
+        raise RuntimeError(f"FFmpeg still-image render failed: {result.stderr.strip()[-800:]}")
+
+    # Do not mark a one-frame MP4 as a successful preview. This guards the exact
+    # failure mode where narration exists but the visual track contains no duration.
+    probe = subprocess.run(
+        [
+            "ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-count_packets", "-show_entries", "stream=nb_read_packets,duration",
+            "-of", "json", str(video_path),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if probe.returncode:
+        raise RuntimeError(f"Could not validate rendered preview: {probe.stderr.strip()[-500:]}")
+    try:
+        stream = (json.loads(probe.stdout).get("streams") or [])[0]
+        frame_count = int(stream.get("nb_read_packets") or 0)
+        video_duration = float(stream.get("duration") or 0)
+    except (ValueError, TypeError, IndexError, json.JSONDecodeError) as exc:
+        raise RuntimeError("FFprobe could not read the rendered preview's video stream") from exc
+
+    minimum_frames = max(2, int(total_duration * fps * 0.9))
+    if frame_count < minimum_frames or video_duration < total_duration * 0.85:
+        raise RuntimeError(
+            "Rendered preview has an incomplete video track: "
+            f"{frame_count} frames across {video_duration:.3f}s; "
+            f"expected at least {minimum_frames} frames across about {total_duration:.3f}s"
+        )
+    log.info(
+        "Still-image preview validated: %s frames, %.2fs, %dx%d",
+        frame_count, video_duration, width, height,
+    )
+
+
 def build_image_video(
     image_path: Path,
     audio_path: Path,
@@ -561,11 +661,11 @@ def build_image_video(
     framed_image = Path(video_path).with_name(f"{Path(video_path).stem}-title.jpg")
     _make_title_frame(Path(image_path), framed_image, title_label, title)
     try:
-        _build_video(
-            [framed_image],
-            [duration],
+        _build_still_image_video(
+            framed_image,
             Path(audio_path),
             Path(video_path),
+            duration,
             size=VIDEO_SIZE,
             fps=VIDEO_FPS,
             fade_duration=0.6,
