@@ -36,7 +36,7 @@ if str(_SKILL_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SKILL_SCRIPTS))
 
 # Reuse the upstream Commons API client and metadata extraction.
-from fetch_commons import IIPROP, api, info  # noqa: E402
+from fetch_commons import FREE, IIPROP, api, info  # noqa: E402
 
 
 class CommonsSearchUnavailable(RuntimeError):
@@ -47,14 +47,6 @@ class CommonsDownloadFailed(RuntimeError):
     """Raised when reusable candidates were found but none could be downloaded."""
 
 
-_NON_REUSABLE_LICENSE = re.compile(
-    r"\b(?:nc|nd|non[- ]?commercial|no[- ]?derivatives?)\b", re.IGNORECASE
-)
-_REUSABLE_LICENSE = re.compile(
-    r"\bpublic\s+domain\b|\bpd(?:-|\b)|\bcc0\b|\bcc\s*by(?:-sa)?\b|"
-    r"creative\s+commons\s+attribution",
-    re.IGNORECASE,
-)
 _STOP_WORDS = {
     "the", "and", "for", "from", "with", "that", "this", "into", "over",
     "under", "about", "image", "photo", "photograph", "picture", "show",
@@ -63,11 +55,8 @@ _STOP_WORDS = {
 
 
 def _is_reusable_license(value: str | None) -> bool:
-    """Accept only the application's explicitly approved reuse licences."""
-    license_text = str(value or "").strip()
-    if not license_text or _NON_REUSABLE_LICENSE.search(license_text):
-        return False
-    return bool(_REUSABLE_LICENSE.search(license_text))
+    """Use the vendored source-of-truth licence policy, including CC-BY spellings."""
+    return bool(FREE.search(str(value or "").strip()))
 
 
 def _query_variants(query: str | list[str] | tuple[str, ...]) -> list[str]:
@@ -255,6 +244,12 @@ def search_and_download(
         log.warning("Commons unavailable; continuing without an automatic image")
         return None
     if not candidates:
+        log.warning(
+            "No eligible Commons images: variants=%d successful_requests=%d failed_requests=%d "
+            "rejected_license=%d rejected_quality=%d excluded_previous=%d",
+            len(search_queries), successful_searches, failed_searches,
+            rejected_license, rejected_quality, excluded_previous,
+        )
         return None
 
     safe_id = re.sub(r"[^A-Za-z0-9_-]+", "_", asset_id)[:24]
