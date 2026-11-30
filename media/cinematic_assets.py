@@ -15,7 +15,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-log = logging.getLogger("cinematic_assets")
+log = logging.getLogger("uvicorn.error")
 MAX_DOWNLOAD_BYTES = 18 * 1024 * 1024
 MIN_IMAGE_WIDTH = 500
 MIN_IMAGE_HEIGHT = 300

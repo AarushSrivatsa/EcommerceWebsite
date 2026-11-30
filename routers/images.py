@@ -22,7 +22,7 @@ from media.cinematic_assets import (
     search_and_download,
 )
 
-log = logging.getLogger("api.images")
+log = logging.getLogger("uvicorn.error")
 
 router = APIRouter(prefix="/scripts/{script_id}/sections/{position}/image", tags=["images"])
 
