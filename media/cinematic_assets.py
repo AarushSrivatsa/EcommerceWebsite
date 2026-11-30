@@ -17,8 +17,8 @@ import urllib.request
 
 log = logging.getLogger("uvicorn.error")
 MAX_DOWNLOAD_BYTES = 18 * 1024 * 1024
-MIN_IMAGE_WIDTH = 500
-MIN_IMAGE_HEIGHT = 300
+MIN_IMAGE_SHORT_EDGE = 220
+MIN_IMAGE_LONG_EDGE = 420
 MAX_SEARCH_VARIANTS = 4
 MAX_PAGES_PER_QUERY = 2
 RESULTS_PER_PAGE = 50
@@ -97,9 +97,8 @@ def _candidate_score(item: dict, query: str) -> float:
     overlap = sum(1 for word in set(terms) if word in haystack)
 
     width, height = int(item.get("w") or 0), int(item.get("h") or 0)
-    if width < MIN_IMAGE_WIDTH or height < MIN_IMAGE_HEIGHT:
-        return -1000
-    if "svg" in str(item.get("mime") or "").casefold():
+    short_edge, long_edge = min(width, height), max(width, height)
+    if short_edge < MIN_IMAGE_SHORT_EDGE or long_edge < MIN_IMAGE_LONG_EDGE:
         return -1000
 
     ratio = width / max(height, 1)
@@ -112,6 +111,36 @@ def _candidate_score(item: dict, query: str) -> float:
     if ratio < 0.45 or ratio > 2.4:
         score -= 1.0
     return score
+
+
+_ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+_MIME_EXTENSIONS = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+
+
+def _downloadable_image(item: dict) -> tuple[str, str] | None:
+    """Return a safe raster image URL, preferring Commons-generated thumbnails.
+
+    The original may be SVG, GIF or TIFF while Commons exposes a JPEG/PNG
+    thumbnail suitable for the app. Never download an unsupported original directly.
+    """
+    thumb = str(item.get("thumb") or "")
+    original = str(item.get("url") or "")
+
+    if thumb:
+        thumb_ext = pathlib.Path(urllib.parse.urlparse(thumb).path).suffix.lower()
+        if thumb_ext in _ALLOWED_EXTENSIONS:
+            return thumb, thumb_ext
+
+    mime = str(item.get("mime") or "").casefold()
+    original_ext = pathlib.Path(urllib.parse.urlparse(original).path).suffix.lower()
+    if original and mime in _MIME_EXTENSIONS and original_ext in _ALLOWED_EXTENSIONS:
+        return original, original_ext
+
+    return None
 
 
 def _download(url: str, destination: pathlib.Path) -> bool:
@@ -168,7 +197,8 @@ def search_and_download(
     successful_searches = 0
     failed_searches = 0
     rejected_license = 0
-    rejected_quality = 0
+    rejected_dimensions = 0
+    rejected_format = 0
     excluded_previous = 0
     image_props = dict(IIPROP)
     # A 1600 px thumbnail is ample for a section video and avoids huge originals.
@@ -209,16 +239,17 @@ def search_and_download(
                     rejected_license += 1
                     continue
 
-                mime = str(metadata.get("mime") or "").casefold()
-                if mime not in {"image/jpeg", "image/png", "image/webp"}:
-                    rejected_quality += 1
+                downloadable = _downloadable_image(metadata)
+                if not downloadable:
+                    rejected_format += 1
                     continue
 
                 metadata["_search_rank"] = int(page.get("index") or 0)
                 metadata["_query"] = search_query
+                metadata["_download_url"], metadata["_download_ext"] = downloadable
                 metadata["_score"] = _candidate_score(metadata, search_query)
                 if metadata["_score"] <= -1000:
-                    rejected_quality += 1
+                    rejected_dimensions += 1
                     continue
 
                 key = title.casefold()
@@ -233,9 +264,9 @@ def search_and_download(
 
     log.info(
         "Commons search summary: variants=%d successful_requests=%d failed_requests=%d "
-        "candidates=%d rejected_license=%d rejected_quality=%d excluded_previous=%d",
+        "candidates=%d rejected_license=%d rejected_dimensions=%d rejected_format=%d excluded_previous=%d",
         len(search_queries), successful_searches, failed_searches, len(candidates),
-        rejected_license, rejected_quality, excluded_previous,
+        rejected_license, rejected_dimensions, rejected_format, excluded_previous,
     )
 
     if successful_searches == 0 and failed_searches:
@@ -246,9 +277,9 @@ def search_and_download(
     if not candidates:
         log.warning(
             "No eligible Commons images: variants=%d successful_requests=%d failed_requests=%d "
-            "rejected_license=%d rejected_quality=%d excluded_previous=%d",
+            "rejected_license=%d rejected_dimensions=%d rejected_format=%d excluded_previous=%d",
             len(search_queries), successful_searches, failed_searches,
-            rejected_license, rejected_quality, excluded_previous,
+            rejected_license, rejected_dimensions, rejected_format, excluded_previous,
         )
         return None
 
@@ -260,13 +291,11 @@ def search_and_download(
         reverse=True,
     ):
         width = int(selected.get("w") or 0)
-        url = (selected.get("thumb") if width > 1600 else None) or selected.get("url")
-        if not url:
+        url = selected.get("_download_url")
+        suffix = selected.get("_download_ext")
+        if not url or suffix not in _ALLOWED_EXTENSIONS:
             continue
 
-        suffix = pathlib.Path(urllib.parse.urlparse(url).path).suffix.lower()
-        if suffix not in {".jpg", ".jpeg", ".png", ".webp"}:
-            suffix = ".jpg"
         destination = pathlib.Path(destination_dir) / f"{safe_id}{suffix}"
         download_attempts += 1
         if not _download(url, destination):
