@@ -16,6 +16,7 @@ import { useToast } from '@/lib/toast'
 import { usePolling } from '@/lib/usePolling'
 import { errorMessage } from '@/services/api'
 import { projectsStore } from '@/stores/projectsStore'
+import type { RenderMode } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
@@ -162,11 +163,11 @@ const canBuild = computed(() =>
   !busy.value &&
   !writing.value &&
   sections.value.length > 0 &&
-  sections.value.every((section) => !!section.imageUrl) &&
+  (project.value?.renderMode !== 'image' || sections.value.every((section) => !!section.imageUrl)) &&
   videoStatus.value !== 'processing'
 )
 const processingSections = computed(() => sections.value.filter((section) => section.videoStatus === 'processing').length)
-const missingImageSections = computed(() => sections.value.filter((section) => !section.imageUrl).length)
+const missingImageSections = computed(() => project.value?.renderMode === 'image' ? sections.value.filter((section) => !section.imageUrl).length : 0)
 async function renderSection(position: number) {
   renderingSection.value = position
   try {
@@ -190,6 +191,15 @@ async function removeVideo() {
 const voice = ref('')
 const wpm = ref(150)
 const similarity = ref(88)
+const renderMode = ref<RenderMode>('documentary')
+const renderModeOptions: { value: RenderMode; label: string; description: string }[] = [
+  { value: 'image', label: 'Legacy still image', description: 'One still image and a title card.' },
+  { value: 'documentary', label: 'Cinematic documentary', description: 'Archival visuals, evidence-board compositions and maps.' },
+  { value: 'explainer', label: 'Modern YouTube explainer', description: 'Diagrams, counters, visual comparisons and clear teaching scenes.' },
+  { value: 'editorial', label: 'Editorial motion graphics', description: 'Paper, documents, typography and animated annotations.' },
+  { value: 'cinematic', label: 'Cinematic storytelling', description: 'Image-led scenes, deliberate camera moves and atmospheric sound.' },
+  { value: 'sleep', label: 'Facts to fall asleep to', description: 'Slow narration, long pauses, serene imagery and a soft ambient bed.' },
+]
 watch(
   () => project.value?.id,
   () => {
@@ -198,12 +208,14 @@ watch(
     voice.value = p.voiceModel
     wpm.value = p.wordsPerMinute
     similarity.value = Math.round(p.similarityThreshold * 100)
+    renderMode.value = p.renderMode
   },
   { immediate: true },
 )
 const mediaSettingsChanged = computed(() => !!project.value && (
   voice.value !== project.value.voiceModel ||
-  wpm.value !== project.value.wordsPerMinute
+  wpm.value !== project.value.wordsPerMinute ||
+  renderMode.value !== project.value.renderMode
 ))
 const settingsChanged = computed(() => !!project.value && (
   mediaSettingsChanged.value || similarity.value !== Math.round(project.value.similarityThreshold * 100)
@@ -212,9 +224,9 @@ const settingsChanged = computed(() => !!project.value && (
 async function saveSettings() {
   const needsRerender = mediaSettingsChanged.value
   const message = needsRerender
-    ? 'Narrator settings saved. Re-render section previews to apply them.'
+    ? 'Production settings saved. All section videos are marked for re-render.'
     : 'Similarity limit saved. It applies to future sections and AI rewrites.'
-  if (await run(() => projectsStore.updateSettings(id.value, voice.value, wpm.value, similarity.value / 100), message)) {
+  if (await run(() => projectsStore.updateSettings(id.value, voice.value, wpm.value, similarity.value / 100, renderMode.value), message)) {
     if (needsRerender) watchRender()
   }
 }
@@ -278,7 +290,7 @@ async function removeProject() {
 
       <section v-if="tab === 'sections'" class="project-section-page">
         <div class="project-content-heading">
-          <div><h2>Script & sections</h2><p>One public-use image, one centered title, and one narrated preview per section.</p></div>
+          <div><h2>Script & sections</h2><p>AI-directed visual beats, narration timing and a rendered preview for each section.</p></div>
           <button v-if="!writing" class="secondary-action" @click="adding = true"><AppIcon name="plus" :size="15" /> Add section</button>
         </div>
 
@@ -293,7 +305,7 @@ async function removeProject() {
               <p v-if="writing">Wait for script generation to finish before building the video.</p>
               <p v-else-if="missingImageSections">{{ missingImageSections }} section(s) still need an image before the video can be built.</p>
               <p v-else-if="processingSections">{{ processingSections }} section preview(s) are rendering. Generate video will wait for them, finish any remaining scenes, and stitch the narrated MP4.</p>
-              <p v-else>Generate video renders any unfinished section previews and combines every scene with narration into one MP4.</p>
+              <p v-else>Generate video runs the selected production style across each narration beat, then combines the finished scenes into one MP4.</p>
             </div>
           </div>
           <div class="build-panel-actions">
@@ -428,6 +440,13 @@ async function removeProject() {
         <div class="settings-card">
           <div class="project-content-heading"><div><h2>Video settings</h2><p>Set the narrator and writing preferences.</p></div></div>
           <div class="settings-fields">
+            <div>
+              <label for="render-style" class="field-label">Production style</label>
+              <select id="render-style" v-model="renderMode">
+                <option v-for="style in renderModeOptions" :key="style.value" :value="style.value">{{ style.label }}</option>
+              </select>
+              <p class="field-hint">{{ renderModeOptions.find((style) => style.value === renderMode)?.description }}</p>
+            </div>
             <div><label for="voice" class="field-label">Narrator voice</label>
               <select id="voice" v-model="voice">
                 <option v-for="v in voices" :key="v.id" :value="v.id">{{ v.label }} — {{ v.accent }}</option>
