@@ -320,7 +320,7 @@ async function removeProject() {
               <strong v-if="videoStatus === 'processing'">Building your finished video</strong>
               <strong v-else-if="videoStatus === 'ready'">Your finished video is ready</strong>
               <strong v-else-if="videoStatus === 'failed'">Your video needs another build</strong>
-              <strong v-else>Images selected — create your video</strong>
+              <strong v-else>Storyboard ready — create your video</strong>
               <p v-if="writing">Wait for script generation to finish before building the video.</p>
               <p v-else-if="missingImageSections">{{ missingImageSections }} section(s) still need an image before the video can be built.</p>
               <p v-else-if="processingSections">{{ processingSections }} section preview(s) are rendering. Generate video will wait for them, finish any remaining scenes, and stitch the narrated MP4.</p>
