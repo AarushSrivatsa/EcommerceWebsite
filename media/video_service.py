@@ -61,16 +61,88 @@ def _make_section_audio(
     return audio, result
 
 
-def _stitch(files: list[Path], output: Path) -> None:
+def _concat_manifest(files: list[Path], output: Path) -> Path:
+    manifest = output.with_suffix(".concat.txt")
     lines = []
     for file in files:
-        path = file.resolve().as_posix().replace("'", "'\\''")
-        lines.append(f"file '{path}'")
-    list_file = output.with_suffix(".txt")
-    list_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        safe_path = file.resolve().as_posix().replace("'", "'\\''")
+        lines.append(f"file '{safe_path}'")
+    manifest.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return manifest
+
+
+def _stitch(files: list[Path], output: Path) -> None:
+    manifest = _concat_manifest(files, output)
     _run_ffmpeg(
-        "-f", "concat", "-safe", "0", "-i", str(list_file),
+        "-f", "concat", "-safe", "0", "-i", str(manifest),
         "-c", "copy", "-movflags", "+faststart", str(output),
+    )
+
+
+def _stitch_video_only(files: list[Path], output: Path) -> None:
+    """Join the visual streams without carrying section-local sleep ambience."""
+    manifest = _concat_manifest(files, output)
+    _run_ffmpeg(
+        "-f", "concat", "-safe", "0", "-i", str(manifest),
+        "-map", "0:v:0", "-an", "-c:v", "copy",
+        "-movflags", "+faststart", str(output),
+    )
+
+
+def _stitch_narration(files: list[Path], output: Path) -> None:
+    """Join the original clean narration files before building one final ambience bed."""
+    manifest = _concat_manifest(files, output)
+    _run_ffmpeg(
+        "-f", "concat", "-safe", "0", "-i", str(manifest),
+        "-vn", "-c:a", "aac", "-b:a", "192k",
+        "-movflags", "+faststart", str(output),
+    )
+
+
+def _probe_duration(path: Path) -> float:
+    result = subprocess.run(
+        [
+            "ffprobe", "-v", "error", "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1", str(path),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        raise RuntimeError(f"ffprobe could not read {path.name}: {result.stderr.strip()[-500:]}")
+    try:
+        duration = float(result.stdout.strip())
+    except ValueError as exc:
+        raise RuntimeError(f"ffprobe returned an invalid duration for {path.name}") from exc
+    if duration <= 0:
+        raise RuntimeError(f"{path.name} has no usable audio duration")
+    return duration
+
+
+def _render_sleep_soundtrack(narration: Path, output: Path, folder: Path) -> None:
+    """Mix one uninterrupted, very quiet ambient bed under the complete narration."""
+    from media.audio_beds import generate_sleep_ambient_bed
+
+    duration = _probe_duration(narration)
+    ambience = folder / "sleep-ambient.wav"
+    generate_sleep_ambient_bed(ambience, duration)
+    fade_in = min(4.0, max(0.5, duration * 0.08))
+    fade_out = min(8.0, max(0.5, duration * 0.12))
+    fade_out_start = max(0.0, duration - fade_out)
+    filters = (
+        f"[0:a]aformat=sample_rates=48000:channel_layouts=stereo,"
+        f"afade=t=in:st=0:d={fade_in:.3f},"
+        f"afade=t=out:st={fade_out_start:.3f}:d={fade_out}[voice];"
+        "[1:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=0.45[bed];"
+        "[bed][voice]sidechaincompress=threshold=0.012:ratio=2:attack=300:release=2200[ducked];"
+        "[voice][ducked]amix=inputs=2:duration=first:normalize=0,"
+        "alimiter=limit=0.9,loudnorm=I=-19:TP=-2:LRA=10[aout]"
+    )
+    _run_ffmpeg(
+        "-i", str(narration), "-i", str(ambience),
+        "-filter_complex", filters,
+        "-map", "[aout]", "-c:a", "aac", "-b:a", "192k",
+        "-movflags", "+faststart", str(output),
     )
 
 
@@ -359,7 +431,43 @@ async def convert_into_video(script_id: uuid.UUID) -> None:
             for section in sections
         ]
         final = folder / "final.mp4"
-        await asyncio.to_thread(_stitch, files, final)
+        is_sleep_film = all(
+            normalize_render_mode(section.render_mode) == "sleep"
+            for section in sections
+        )
+        if is_sleep_film:
+            # Section previews may carry a short local ambience bed. Rebuild the final
+            # soundtrack from the clean narration assets so the finished film has one
+            # continuous bed instead of a chord restart at every fact/chapter boundary.
+            silent_video = folder / "final-video-only.mp4"
+            await asyncio.to_thread(_stitch_video_only, files, silent_video)
+            narration_files = []
+            for section in sections:
+                if not section.audio_path:
+                    raise RuntimeError(f"section {section.position} has no narration audio")
+                narration_files.append(await storage.download_to(
+                    AUDIOS_BUCKET,
+                    section.audio_path,
+                    folder / f"{section.position:04d}-narration.mp3",
+                ))
+            narration = folder / "full-narration.m4a"
+            await asyncio.to_thread(_stitch_narration, narration_files, narration)
+            soundtrack = folder / "sleep-soundtrack.m4a"
+            await asyncio.to_thread(_render_sleep_soundtrack, narration, soundtrack, folder)
+            await asyncio.to_thread(
+                _run_ffmpeg,
+                "-i", str(silent_video),
+                "-i", str(soundtrack),
+                "-map", "0:v:0",
+                "-map", "1:a:0",
+                "-c:v", "copy",
+                "-c:a", "copy",
+                "-shortest",
+                "-movflags", "+faststart",
+                str(final),
+            )
+        else:
+            await asyncio.to_thread(_stitch, files, final)
 
         path = f"{script_id}/final-{uuid.uuid4().hex[:8]}.mp4"
         await storage.upload_file(VIDEOS_BUCKET, path, final, "video/mp4")
