@@ -126,7 +126,7 @@ async def add_section(script_id: uuid.UUID, body: SectionCreate):
     deps.require_idle(state)
     text = body.text.strip()
     embedding, visual_plan = await asyncio.gather(
-        embed(text), make_visual_plan(text, state.render_mode)
+        embed(text), make_visual_plan(text, state.render_mode, state.video_type)
     )
     first = visual_plan[0] if visual_plan else {}
     title = (
@@ -242,7 +242,7 @@ async def edit_section(script_id: uuid.UUID, position: int, body: SectionUpdate)
     obsolete_paths: list[str] = []
     if text_changed:
         embedding, visual_plan = await asyncio.gather(
-            embed(text), make_visual_plan(text, existing.render_mode or state.render_mode)
+            embed(text), make_visual_plan(text, existing.render_mode or state.render_mode, state.video_type)
         )
         first = visual_plan[0] if visual_plan else {}
         image_prompt = (
