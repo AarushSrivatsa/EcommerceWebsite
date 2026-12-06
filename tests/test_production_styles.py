@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from media.cinematic_skill_runtime import _choose_look, _normalise_durations, _write_project
+from media.cinematic_skill_runtime import SCENE_SOURCE, _choose_look, _normalise_durations, _write_project
 from media.production_styles import RENDER_MODES, normalize_render_mode, style_instructions
 
 
@@ -18,6 +18,12 @@ def test_every_production_mode_has_a_distinct_look():
     assert {mode: _choose_look("anything", "facts", mode) for mode in expected} == expected
 
 
+def test_generated_scene_program_is_valid_python():
+    compile(SCENE_SOURCE, "generated_scene.py", "exec")
+    assert 'mode == "sleep"' in SCENE_SOURCE
+    assert 'mode == "cinematic"' in SCENE_SOURCE
+
+
 def test_unknown_mode_falls_back_safely():
     assert normalize_render_mode(None) == "documentary"
     assert normalize_render_mode("not-a-real-style") == "documentary"
@@ -26,6 +32,7 @@ def test_unknown_mode_falls_back_safely():
 
 def test_style_instructions_are_applied_to_the_requested_voice():
     assert "unhurried" in style_instructions("sleep").lower()
+    assert "narrative" in style_instructions("sleep", "story").lower()
     assert "diagram" in style_instructions("explainer").lower()
     assert "document recreations" in style_instructions("editorial").lower()
 
