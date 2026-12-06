@@ -14,6 +14,7 @@ from aiagent.nodes import similarity_limit
 from config import IMAGES_BUCKET, AUDIOS_BUCKET, VIDEOS_BUCKET
 from database.initialization import SessionLocal
 from database.models import Section, State
+from media.production_styles import normalize_render_mode
 
 router = APIRouter(prefix="/scripts", tags=["scripts"])
 
@@ -28,6 +29,7 @@ class ScriptOut(BaseModel):
     id: uuid.UUID
     user_prompt: str
     video_type: str | None
+    render_mode: str
     voice_model: str | None
     words_per_minute: int
     similarity_threshold: float
@@ -48,6 +50,7 @@ async def script_out(state: State) -> ScriptOut:
         id=state.id,
         user_prompt=state.user_prompt,
         video_type=state.video_type,
+        render_mode=normalize_render_mode(state.render_mode),
         voice_model=state.voice_model,
         words_per_minute=state.words_per_minute,
         similarity_threshold=similarity_limit(deps.state_from_row(state)),
@@ -82,6 +85,7 @@ class ScriptCreate(BaseModel):
     total_sections: int | None = Field(default=None, ge=1, le=200)
     voice_model: str = "Zoey"
     video_type: Literal["facts", "story"] | None = None
+    render_mode: Literal["documentary", "explainer", "editorial", "cinematic", "sleep"] = "documentary"
     similarity_threshold: float | None = Field(default=None, ge=0.5, le=1)
 
 
@@ -94,11 +98,12 @@ async def create_script(body: ScriptCreate):
         total_sections=body.total_sections,
         voice_model=body.voice_model,
         video_type=body.video_type,
+        render_mode=normalize_render_mode(body.render_mode),
         similarity_threshold=body.similarity_threshold,
         sections_completed=0,
     )
     async with SessionLocal() as session:
-        session.add(State(**base.model_dump(), render_mode="image"))
+        session.add(State(**base.model_dump()))
         await session.flush()
         await session.execute(
             update(State)
@@ -131,20 +136,23 @@ class ScriptUpdate(BaseModel):
     voice_model: str | None = None
     words_per_minute: int | None = Field(default=None, ge=60, le=300)
     similarity_threshold: float | None = Field(default=None, ge=0.5, le=1)
+    render_mode: Literal["documentary", "explainer", "editorial", "cinematic", "sleep"] | None = None
 
 
 @router.patch("/{script_id}", response_model=ScriptOut)
 async def update_script(script_id: uuid.UUID, body: ScriptUpdate):
     state = await deps.script_or_404(script_id)
     requested = body.model_dump(exclude_unset=True)
-    if state.generation_status == "generating" and "similarity_threshold" in requested:
-        raise HTTPException(409, "the similarity limit cannot be changed while sections are being generated")
+    if state.generation_status == "generating" and ({"similarity_threshold", "render_mode"} & requested.keys()):
+        raise HTTPException(409, "writing or production settings cannot be changed while sections are being generated")
     changes = {
         key: value
         for key, value in body.model_dump(exclude_unset=True).items()
         if getattr(state, key) != value
     }
-    render_changes = {"voice_model", "words_per_minute"} & changes.keys()
+    if "render_mode" in changes:
+        changes["render_mode"] = normalize_render_mode(changes["render_mode"])
+    render_changes = {"voice_model", "words_per_minute", "render_mode"} & changes.keys()
 
     if changes:
         async with SessionLocal() as session:
@@ -158,6 +166,8 @@ async def update_script(script_id: uuid.UUID, body: ScriptUpdate):
                     "video_status": "pending",
                     "video_error": None,
                 }
+                if "render_mode" in render_changes:
+                    section_changes["render_mode"] = changes["render_mode"]
                 await session.execute(
                     update(Section)
                     .where(Section.state_id == script_id)
