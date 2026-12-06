@@ -504,7 +504,7 @@ async function removeProject() {
           <div><strong>Delete this project</strong><p>This permanently removes the project, its sections and generated files.</p></div>
           <button class="text-danger-action" @click="deleting = true">Delete project</button>
         </div>
-      </section>>
+      </section>
     </template>
 
     <BaseModal v-if="editing !== null" :title="'Edit section ' + editing" width-class="max-w-2xl" @close="editing = null">
