@@ -592,7 +592,7 @@ def render_full_skill_video(
     credits_markdown = project / "credits.md"
     if research_sources:
         with credits_markdown.open("a", encoding="utf-8") as handle:
-            handle.write("\\n## Research sources\\n\\n")
+            handle.write("\n## Research sources\n\n")
             seen = set()
             for source in research_sources:
                 url = str(source.get("url") or "").strip()
@@ -601,13 +601,13 @@ def render_full_skill_video(
                     continue
                 seen.add(url)
                 domain = str(source.get("domain") or "").strip()
-                handle.write(f"- [{title}]({url})" + (f" — {domain}" if domain else "") + "\\n")
+                handle.write(f"- [{title}]({url})" + (f" — {domain}" if domain else "") + "\n")
     if credits_markdown.exists() and (project / "map.json").exists():
         with credits_markdown.open("a", encoding="utf-8") as handle:
             handle.write(
-                "\\n## Map data\\n\\n"
-                "- Place lookup: OpenStreetMap Nominatim; © OpenStreetMap contributors (ODbL).\\n"
-                "- Map boundaries: Natural Earth data distributed through world-atlas.\\n"
+                "\n## Map data\n\n"
+                "- Place lookup: OpenStreetMap Nominatim; © OpenStreetMap contributors (ODbL).\n"
+                "- Map boundaries: Natural Earth data distributed through world-atlas.\n"
             )
     subtitle = project / "out" / "section.srt"
     _run(burn_captions, project, "--srt-only", "--out", str(subtitle), timeout=180)
