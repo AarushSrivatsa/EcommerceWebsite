@@ -5,6 +5,7 @@ import asyncio
 import mimetypes
 import tempfile
 import uuid
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -64,13 +65,7 @@ async def source_visual_assets(
                 query = " ".join(str(
                     beat.get("image_search_query") or beat.get("visual") or beat.get("narration") or ""
                 ).split())[:500]
-                if index == 0 and keep_custom:
-                    beat.update({
-                        "image_path": previous_section.image_path,
-                        "image_origin": "user",
-                        "image_title": (previous_section.image_metadata or {}).get("title"),
-                    })
-                elif query:
+                if query:
                     asset = await asyncio.to_thread(
                         search_and_download,
                         query,
@@ -110,26 +105,29 @@ async def source_visual_assets(
                     beat.update({"image_path": None, "image_origin": None})
 
                 if index == 0:
-                    cover_path = beat.get("image_path")
-                    if beat.get("image_origin") == "user" and previous_section is not None:
+                    if keep_custom:
+                        cover_path = previous_section.image_path
                         cover_metadata = previous_section.image_metadata
-                    elif beat.get("image_origin") == "commons":
-                        cover_metadata = {
-                            "origin": "commons",
-                            "title": beat.get("image_title"),
-                            "credit": beat.get("image_credit"),
-                            "license": beat.get("image_license"),
-                            "license_url": beat.get("image_license_url"),
-                            "source_url": beat.get("image_source_url"),
-                            "query": beat.get("image_search_query") or query,
-                        }
                     else:
-                        cover_metadata = {
-                            "origin": "none",
-                            "query": beat.get("image_search_query") or beat.get("visual"),
-                        }
+                        cover_path = beat.get("image_path")
+                        if beat.get("image_origin") == "commons":
+                            cover_metadata = {
+                                "origin": "commons",
+                                "title": beat.get("image_title"),
+                                "credit": beat.get("image_credit"),
+                                "license": beat.get("image_license"),
+                                "license_url": beat.get("image_license_url"),
+                                "source_url": beat.get("image_source_url"),
+                                "query": beat.get("image_search_query") or query,
+                            }
+                        else:
+                            cover_metadata = {
+                                "origin": "none",
+                                "query": beat.get("image_search_query") or beat.get("visual"),
+                            }
 
         retained = {cover_path} if cover_path else set()
+        retained.update(str(beat.get("image_path")) for beat in plan if beat.get("image_path"))
         obsolete = sorted(old_paths - set(new_paths) - retained)
         return plan, cover_path, cover_metadata, obsolete, new_paths
     except Exception:
