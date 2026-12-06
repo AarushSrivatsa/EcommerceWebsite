@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import SegmentedControl from '@/components/SegmentedControl.vue'
@@ -15,8 +15,9 @@ const { push } = useToast()
 const form = reactive<NewProjectForm>({
   userPrompt: '',
   videoType: 'auto',
+  renderMode: 'documentary',
   estimatedDurationInMinutes: 3,
-  wordsPerMinute: 150,
+  wordsPerMinute: 145,
   totalSections: null,
   voiceModel: 'Zoey',
   similarityThreshold: null,
@@ -36,6 +37,30 @@ const typeHint: Record<VideoType, string> = {
   facts: 'A narrated list of interesting, self-contained facts.',
   story: 'A narrative with a beginning, a middle and an end.',
 }
+
+const renderModeOptions = [
+  { value: 'documentary', label: 'Documentary', wpm: 145 },
+  { value: 'explainer', label: 'Explainer', wpm: 155 },
+  { value: 'editorial', label: 'Editorial', wpm: 145 },
+  { value: 'cinematic', label: 'Cinematic', wpm: 135 },
+  { value: 'sleep', label: 'Sleep facts', wpm: 110 },
+] as const
+
+const renderModeHint: Record<NewProjectForm['renderMode'], string> = {
+  documentary: 'Archival images, evidence-board scenes, maps, camera movement and restrained sound design.',
+  explainer: 'Animated diagrams, maps, counters, visual comparisons and clear teaching moments.',
+  editorial: 'Paper textures, recreated documents, magazine-like typography and animated annotations.',
+  cinematic: 'Image-led storytelling, slow camera moves, dramatic composition and atmospheric sound.',
+  sleep: 'Gentle factual writing, slower narration, longer pauses, serene imagery and soft ambient audio.',
+}
+
+watch(() => form.renderMode, (mode, previous) => {
+  const oldDefault = renderModeOptions.find((item) => item.value === previous)?.wpm
+  const newDefault = renderModeOptions.find((item) => item.value === mode)?.wpm
+  if (oldDefault !== undefined && newDefault !== undefined && form.wordsPerMinute === oldDefault) {
+    form.wordsPerMinute = newDefault
+  }
+})
 const estimatedWords = computed(() => Math.round(form.estimatedDurationInMinutes * form.wordsPerMinute))
 const recommendedSimilarity = computed(() => form.videoType === 'story' ? 92 : 88)
 const similarityValue = computed({
@@ -109,9 +134,17 @@ async function submit() {
             <div><h2>Choose your format</h2><p>Set the style and length of your video.</p></div>
           </div>
           <div class="field-group">
-            <span class="field-label">Video style</span>
+            <span class="field-label">Content format</span>
             <SegmentedControl v-model="form.videoType" :options="typeOptions" aria-label="Video type" />
             <p class="field-hint">{{ typeHint[form.videoType] }}</p>
+          </div>
+
+          <div class="field-group mt-5">
+            <label for="production-style" class="field-label">Production style</label>
+            <select id="production-style" v-model="form.renderMode">
+              <option v-for="style in renderModeOptions" :key="style.value" :value="style.value">{{ style.label }}</option>
+            </select>
+            <p class="field-hint">{{ renderModeHint[form.renderMode] }}</p>
           </div>
 
           <div class="range-grid">
@@ -213,7 +246,8 @@ async function submit() {
           <h2>{{ form.userPrompt.trim() || 'Your video idea' }}</h2>
           <p class="summary-caption">Your project at a glance</p>
           <div class="summary-details">
-            <div><span>Format</span><strong>{{ form.videoType === 'auto' ? 'Smart format' : form.videoType === 'facts' ? 'Facts' : 'Story' }}</strong></div>
+            <div><span>Content</span><strong>{{ form.videoType === 'auto' ? 'Smart format' : form.videoType === 'facts' ? 'Facts' : 'Story' }}</strong></div>
+            <div><span>Production</span><strong>{{ renderModeOptions.find((style) => style.value === form.renderMode)?.label }}</strong></div>
             <div><span>Length</span><strong>{{ form.estimatedDurationInMinutes }} minutes</strong></div>
             <div><span>Words</span><strong>{{ estimatedWords.toLocaleString() }} approx.</strong></div>
             <div><span>Sections</span><strong>{{ autoSections ? 'Automatic' : sectionCount }}</strong></div>
@@ -228,7 +262,7 @@ async function submit() {
             <li><span>3</span><div><strong>Build and publish</strong><small>Create the videos and upload them.</small></div></li>
           </ol>
         </div>
-        <p class="aside-footnote"><AppIcon name="check" :size="14" /> Each section gets one freely reusable image and an editable title.</p>
+        <p class="aside-footnote"><AppIcon name="check" :size="14" /> The AI plans a visual beat for each narration paragraph, sources reusable imagery where available, then renders the selected style.</p>
       </aside>
     </div>
   </div>
