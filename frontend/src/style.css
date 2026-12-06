@@ -1947,3 +1947,6 @@ body { color: var(--studio-ink); background: var(--studio-page); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Keep generated cover artwork layered above its own background, not the page canvas. */
+.project-card-cover { isolation: isolate; }
