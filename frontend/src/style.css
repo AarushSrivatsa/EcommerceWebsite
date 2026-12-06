@@ -1223,3 +1223,25 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .project-journey li small { display: none; }
   .settings-style-summary { align-items: flex-start; flex-direction: column; }
 }
+
+
+/* Small, informative labels used in the project library and section image controls. */
+.project-card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.project-style-pill {
+  display: inline-flex;
+  min-height: 23px;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid #394456;
+  border-radius: 20px;
+  color: #b6c3d8;
+  background: #202a3a;
+  font-size: 8px;
+  font-weight: 720;
+  white-space: nowrap;
+}
+.section-image-hint { color: #8996aa; font-size: 9px; line-height: 1.55; }
+.section-image-heading { color: #c5b5f3; }
+@media (max-width: 420px) {
+  .project-card-tags { max-width: 70%; }
+}
