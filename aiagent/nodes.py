@@ -309,7 +309,7 @@ async def verify_section_grounding(text: str, sources: list[dict]) -> tuple[floa
 def _visual_paragraphs(text: str) -> list[str]:
     return [
         " ".join(part.split())
-        for part in re.split(r"\\n\\s*\\n", text.strip())
+        for part in re.split(r"\n\s*\n", text.strip())
         if part.strip()
     ]
 
@@ -322,7 +322,7 @@ async def make_visual_plan(text: str, render_mode: str | None = None) -> list[di
 
     mode = normalize_render_mode(render_mode)
     guidance = style_instructions(mode)
-    numbered = "\\n".join(f"{index + 1}. {paragraph}" for index, paragraph in enumerate(paragraphs))
+    numbered = "\n".join(f"{index + 1}. {paragraph}" for index, paragraph in enumerate(paragraphs))
     try:
         reply = await ask(summary_llm, [
             ("system",
@@ -340,7 +340,7 @@ async def make_visual_plan(text: str, render_mode: str | None = None) -> list[di
              "dates, statistics, or archival provenance. Mark imagined documents as document recreations. "
              "Each visual must change with the paragraph's meaning. Do not return Markdown. "
              + guidance),
-            ("user", "SECTION NARRATION PARAGRAPHS:\\n" + numbered),
+            ("user", "SECTION NARRATION PARAGRAPHS:\n" + numbered),
         ])
         data = json.loads(reply[reply.find("{"):reply.rfind("}") + 1])
         title = " ".join(str(data.get("title") or "").split())[:100]
@@ -548,6 +548,7 @@ async def writer_node(state: BaseState) -> dict:
 
     writer_prompt = (
         f"{brief}\n\n"
+        f"<production_style>\n{style_instructions(state.render_mode)}\n</production_style>\n\n"
         f"<research_evidence>\n{evidence}\n</research_evidence>\n\n"
         f"<retrieval_note>\n{retrieval_note}\n</retrieval_note>\n\n"
         "Use source evidence for specific facts, dates, quantities, and named claims. "
