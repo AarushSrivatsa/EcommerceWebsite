@@ -635,76 +635,71 @@ async def push_section_node(state: BaseState) -> dict:
     with tempfile.TemporaryDirectory(prefix="section-visual-beats-") as temp_dir:
         for index, beat in enumerate(visual_plan):
             item = dict(beat)
-            # An explicitly uploaded section image is preserved as the first beat on rewrites.
-            if index == 0 and keep_custom_image:
+            # Source a fresh storyboard image even when a custom cover is active.
+            # The cover overrides beat one at render time, but removing it can reveal
+            # the newly sourced image rather than an asset from the previous narration.
+            query = item.get("image_search_query") or item.get("visual") or text
+            excluded = {
+                candidate.get("image_title") for candidate in enriched_plan
+                if candidate.get("image_title")
+            }
+            try:
+                asset = await asyncio.to_thread(
+                    search_and_download,
+                    query,
+                    Path(temp_dir),
+                    f"section-{state.current_section}-beat-{index + 1}",
+                    excluded,
+                )
+            except Exception as exc:
+                log.warning("visual asset search failed for section %s beat %s: %s",
+                            state.current_section, index + 1, exc)
+                asset = None
+            if asset:
+                local = Path(asset["path"])
+                object_path = (
+                    f"{state.id}/{state.current_section}-beat-{index + 1}-"
+                    f"{uuid.uuid4().hex[:10]}{local.suffix}"
+                )
+                await storage.upload_file(
+                    IMAGES_BUCKET, object_path, local,
+                    mimetypes.guess_type(local.name)[0] or "image/jpeg",
+                )
+                new_image_paths.add(object_path)
                 item.update({
-                    "image_path": previous.image_path,
-                    "image_origin": "user",
-                    "image_title": (previous.image_metadata or {}).get("title"),
+                    "image_path": object_path,
+                    "image_origin": "commons",
+                    "image_title": asset.get("title"),
+                    "image_credit": asset.get("credit"),
+                    "image_license": asset.get("license"),
+                    "image_license_url": asset.get("license_url"),
+                    "image_source_url": asset.get("source_url"),
+                    "image_search_query": asset.get("query") or query,
                 })
             else:
-                query = item.get("image_search_query") or item.get("visual") or text
-                excluded = {
-                    candidate.get("image_title") for candidate in enriched_plan
-                    if candidate.get("image_title")
-                }
-                try:
-                    asset = await asyncio.to_thread(
-                        search_and_download,
-                        query,
-                        Path(temp_dir),
-                        f"section-{state.current_section}-beat-{index + 1}",
-                        excluded,
-                    )
-                except Exception as exc:
-                    log.warning("visual asset search failed for section %s beat %s: %s",
-                                state.current_section, index + 1, exc)
-                    asset = None
-                if asset:
-                    local = Path(asset["path"])
-                    object_path = (
-                        f"{state.id}/{state.current_section}-beat-{index + 1}-"
-                        f"{uuid.uuid4().hex[:10]}{local.suffix}"
-                    )
-                    await storage.upload_file(
-                        IMAGES_BUCKET, object_path, local,
-                        mimetypes.guess_type(local.name)[0] or "image/jpeg",
-                    )
-                    new_image_paths.add(object_path)
-                    item.update({
-                        "image_path": object_path,
-                        "image_origin": "commons",
-                        "image_title": asset.get("title"),
-                        "image_credit": asset.get("credit"),
-                        "image_license": asset.get("license"),
-                        "image_license_url": asset.get("license_url"),
-                        "image_source_url": asset.get("source_url"),
-                        "image_search_query": asset.get("query") or query,
-                    })
-                else:
-                    item.update({
-                        "image_path": None,
-                        "image_origin": None,
-                    })
+                item.update({"image_path": None, "image_origin": None})
+
             if index == 0:
-                first_image_path = item.get("image_path")
-                if item.get("image_origin") == "user":
+                if keep_custom_image:
+                    first_image_path = previous.image_path
                     first_image_metadata = previous.image_metadata
-                elif item.get("image_origin") == "commons":
-                    first_image_metadata = {
-                        "origin": "commons",
-                        "title": item.get("image_title"),
-                        "credit": item.get("image_credit"),
-                        "license": item.get("image_license"),
-                        "license_url": item.get("image_license_url"),
-                        "source_url": item.get("image_source_url"),
-                        "query": item.get("image_search_query"),
-                    }
                 else:
-                    first_image_metadata = {
-                        "origin": "none",
-                        "query": item.get("image_search_query") or image_prompt,
-                    }
+                    first_image_path = item.get("image_path")
+                    if item.get("image_origin") == "commons":
+                        first_image_metadata = {
+                            "origin": "commons",
+                            "title": item.get("image_title"),
+                            "credit": item.get("image_credit"),
+                            "license": item.get("image_license"),
+                            "license_url": item.get("image_license_url"),
+                            "source_url": item.get("image_source_url"),
+                            "query": item.get("image_search_query"),
+                        }
+                    else:
+                        first_image_metadata = {
+                            "origin": "none",
+                            "query": item.get("image_search_query") or image_prompt,
+                        }
             enriched_plan.append(item)
 
     # A manually uploaded image is not duplicated in the beat asset set.
