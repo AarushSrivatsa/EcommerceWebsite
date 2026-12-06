@@ -315,14 +315,14 @@ def _visual_paragraphs(text: str) -> list[str]:
     ]
 
 
-async def make_visual_plan(text: str, render_mode: str | None = None) -> list[dict]:
+async def make_visual_plan(text: str, render_mode: str | None = None, video_type: str | None = None) -> list[dict]:
     """Create one directed, searchable visual beat for every spoken paragraph."""
     paragraphs = _visual_paragraphs(text)
     if not paragraphs:
         return []
 
     mode = normalize_render_mode(render_mode)
-    guidance = style_instructions(mode)
+    guidance = style_instructions(mode, video_type)
     numbered = "\n".join(f"{index + 1}. {paragraph}" for index, paragraph in enumerate(paragraphs))
     try:
         reply = await ask(summary_llm, [
@@ -559,7 +559,7 @@ async def writer_node(state: BaseState) -> dict:
     )
     text = await ask(writer_llm, [("system", WRITER_SYSTEM), ("user", writer_prompt)])
     grounding_score, grounding_feedback = await verify_section_grounding(text, sources)
-    visual_plan = await make_visual_plan(text, state.render_mode)
+    visual_plan = await make_visual_plan(text, state.render_mode, state.video_type)
 
     embedding = await embed(text)
     distance = Section.embedding.cosine_distance(embedding)
@@ -594,7 +594,7 @@ async def push_section_node(state: BaseState) -> dict:
     text = state.generator_response
     embedding = await embed(text)
     mode = normalize_render_mode(state.render_mode)
-    visual_plan = state.visual_plan or await make_visual_plan(text, mode)
+    visual_plan = state.visual_plan or await make_visual_plan(text, mode, state.video_type)
     plan = visual_plan[0] if visual_plan else {}
     section_title = (
         " ".join(str(plan.get("section_title") or "").split())[:100]
