@@ -1,7 +1,6 @@
 """Section listing, editing, rendering and deletion routes."""
 import asyncio
 import mimetypes
-import tempfile
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -13,7 +12,7 @@ from sqlalchemy import func, select, update
 import deps
 import database.storage as storage
 import media.video_service as video_service
-from media.cinematic_assets import search_and_download
+from media.section_visuals import source_visual_assets
 from config import IMAGES_BUCKET, AUDIOS_BUCKET, VIDEOS_BUCKET
 from database.initialization import SessionLocal
 from database.models import Section, State
@@ -115,101 +114,98 @@ class SectionCreate(BaseModel):
 
 @router.post("", response_model=SectionOut, status_code=201)
 async def add_section(script_id: uuid.UUID, body: SectionCreate):
-    from aiagent.nodes import embed, suggest_image_prompt, similarity_limit
+    from aiagent.nodes import embed, make_visual_plan, similarity_limit
 
     state = await deps.script_or_404(script_id)
     deps.require_idle(state)
     text = body.text.strip()
-    embedding, image_prompt = await asyncio.gather(
-        embed(text), suggest_image_prompt(text)
+    embedding, visual_plan = await asyncio.gather(
+        embed(text), make_visual_plan(text, state.render_mode)
     )
-    title = (body.title.strip() if body.title and body.title.strip() else " ".join(text.split()[:9])[:100])
-    image_path = None
-    image_metadata = {"origin": "none", "query": image_prompt}
-    with tempfile.TemporaryDirectory(prefix="added-section-image-") as temp_dir:
-        asset = await asyncio.to_thread(
-            search_and_download,
-            image_prompt or title,
-            Path(temp_dir),
-            f"added-section-{uuid.uuid4().hex[:8]}",
+    first = visual_plan[0] if visual_plan else {}
+    title = (
+        body.title.strip()
+        if body.title and body.title.strip()
+        else " ".join(str(first.get("section_title") or "").split())[:100]
+        or " ".join(text.split()[:9])[:100]
+    )
+    image_prompt = (
+        " ".join(str(first.get("image_search_query") or first.get("visual") or "").split())[:500]
+        or text[:180]
+    )
+    enriched_plan, image_path, image_metadata, obsolete_paths, new_paths = (
+        await source_visual_assets(
+            script_id,
+            0,
+            visual_plan,
         )
-        if asset:
-            local = Path(asset["path"])
-            image_path = f"{script_id}/added-{uuid.uuid4().hex[:10]}{local.suffix}"
-            await storage.upload_file(
-                IMAGES_BUCKET,
-                image_path,
-                local,
-                mimetypes.guess_type(local.name)[0] or "image/jpeg",
+    )
+
+    try:
+        async with SessionLocal() as session:
+            count = await session.scalar(
+                select(func.count()).select_from(Section).where(Section.state_id == script_id)
             )
-            image_metadata = {
-                "origin": "commons",
-                "title": asset.get("title"),
-                "credit": asset.get("credit"),
-                "license": asset.get("license"),
-                "license_url": asset.get("license_url"),
-                "source_url": asset.get("source_url"),
-                "query": asset.get("query") or image_prompt,
-            }
+            position = body.position or count + 1
+            if position > count + 1:
+                raise HTTPException(422, f"position must be between 1 and {count + 1}")
 
-    async with SessionLocal() as session:
-        count = await session.scalar(
-            select(func.count()).select_from(Section).where(Section.state_id == script_id)
-        )
-        position = body.position or count + 1
-        if position > count + 1:
-            raise HTTPException(422, f"position must be between 1 and {count + 1}")
+            # Shift through negative positions to avoid the unique (state_id, position) constraint.
+            await session.execute(
+                update(Section)
+                .where(Section.state_id == script_id, Section.position >= position)
+                .values(position=-(Section.position + 1))
+            )
+            await session.execute(
+                update(Section)
+                .where(Section.state_id == script_id, Section.position < 0)
+                .values(position=-Section.position)
+            )
 
-        # Shift through negative positions to avoid the unique (state_id, position) constraint.
-        await session.execute(
-            update(Section)
-            .where(Section.state_id == script_id, Section.position >= position)
-            .values(position=-(Section.position + 1))
-        )
-        await session.execute(
-            update(Section)
-            .where(Section.state_id == script_id, Section.position < 0)
-            .values(position=-Section.position)
-        )
+            distance = Section.embedding.cosine_distance(embedding)
+            nearest = await session.scalar(
+                select(func.min(distance)).where(Section.state_id == script_id)
+            )
+            section = Section(
+                state_id=script_id,
+                position=position,
+                text=text,
+                title=title,
+                word_count=len(text.split()),
+                embedding=embedding,
+                image_prompt=image_prompt,
+                image_path=image_path,
+                image_metadata=image_metadata,
+                render_mode=state.render_mode,
+                similarity_score=None if nearest is None else max(0.0, min(1.0, float(1 - nearest))),
+                similarity_threshold=similarity_limit(deps.state_from_row(state)),
+                sources=[],
+                visual_plan=enriched_plan,
+                video_status="pending",
+                content_rev=1,
+            )
+            session.add(section)
+            await session.flush()
+            new_count = count + 1
+            await session.execute(
+                update(State)
+                .where(State.id == script_id)
+                .values(total_sections=new_count, sections_completed=new_count)
+            )
+            await session.execute(
+                update(State)
+                .where(State.id == script_id, State.final_video_status == "ready")
+                .values(final_video_status="outdated")
+            )
+            await session.commit()
+            await session.refresh(section)
+    except Exception:
+        if new_paths:
+            await storage.delete_quiet(IMAGES_BUCKET, new_paths)
+        raise
 
-        distance = Section.embedding.cosine_distance(embedding)
-        nearest = await session.scalar(
-            select(func.min(distance)).where(Section.state_id == script_id)
-        )
-        section = Section(
-            state_id=script_id,
-            position=position,
-            text=text,
-            title=title,
-            word_count=len(text.split()),
-            embedding=embedding,
-            image_prompt=image_prompt,
-            image_path=image_path,
-            image_metadata=image_metadata,
-            render_mode="image",
-            similarity_score=None if nearest is None else max(0.0, min(1.0, float(1 - nearest))),
-            similarity_threshold=similarity_limit(deps.state_from_row(state)),
-            sources=[],
-            visual_plan=[],
-            video_status="pending",
-            content_rev=1,
-        )
-        session.add(section)
-        await session.flush()
-        new_count = count + 1
-        await session.execute(
-            update(State)
-            .where(State.id == script_id)
-            .values(total_sections=new_count, sections_completed=new_count)
-        )
-        await session.execute(
-            update(State)
-            .where(State.id == script_id, State.final_video_status == "ready")
-            .values(final_video_status="outdated")
-        )
-        await session.commit()
-        await session.refresh(section)
-
+    if obsolete_paths:
+        await storage.delete_quiet(IMAGES_BUCKET, obsolete_paths)
     return await section_out(section)
 
 
@@ -220,7 +216,7 @@ class SectionUpdate(BaseModel):
 
 @router.patch("/{position}", response_model=SectionOut)
 async def edit_section(script_id: uuid.UUID, position: int, body: SectionUpdate):
-    from aiagent.nodes import embed, suggest_image_prompt, similarity_limit
+    from aiagent.nodes import embed, make_visual_plan, similarity_limit
 
     state = await deps.script_or_404(script_id)
     deps.require_idle(state)
@@ -235,63 +231,102 @@ async def edit_section(script_id: uuid.UUID, position: int, body: SectionUpdate)
     if not title:
         raise HTTPException(422, "section title cannot be empty")
     text_changed = text != existing.text
+
+    new_paths: list[str] = []
+    obsolete_paths: list[str] = []
     if text_changed:
-        embedding, image_prompt = await asyncio.gather(embed(text), suggest_image_prompt(text))
+        embedding, visual_plan = await asyncio.gather(
+            embed(text), make_visual_plan(text, existing.render_mode or state.render_mode)
+        )
+        first = visual_plan[0] if visual_plan else {}
+        image_prompt = (
+            " ".join(str(first.get("image_search_query") or first.get("visual") or "").split())[:500]
+            or text[:180]
+        )
+        enriched_plan, image_path, image_metadata, obsolete_paths, new_paths = (
+            await source_visual_assets(
+                script_id,
+                position,
+                visual_plan,
+                previous_section=existing,
+            )
+        )
+        sources = []
+        grounding_score = None
+        grounding_feedback = None
     else:
-        embedding, image_prompt = existing.embedding, existing.image_prompt
+        embedding = existing.embedding
+        image_prompt = existing.image_prompt
+        enriched_plan = [dict(beat) for beat in (existing.visual_plan or [])]
+        if enriched_plan:
+            enriched_plan[0]["section_title"] = title
+        image_path = existing.image_path
+        image_metadata = existing.image_metadata
+        sources = existing.sources or []
+        grounding_score = existing.grounding_score
+        grounding_feedback = existing.grounding_feedback
 
-    async with SessionLocal() as session:
-        if text_changed:
-            distance = Section.embedding.cosine_distance(embedding)
-            nearest = await session.scalar(
-                select(func.min(distance)).where(
-                    Section.state_id == script_id,
-                    Section.position != position,
+    try:
+        async with SessionLocal() as session:
+            if text_changed:
+                distance = Section.embedding.cosine_distance(embedding)
+                nearest = await session.scalar(
+                    select(func.min(distance)).where(
+                        Section.state_id == script_id,
+                        Section.position != position,
+                    )
                 )
-            )
-            similarity_score = None if nearest is None else max(0.0, min(1.0, float(1 - nearest)))
-        else:
-            similarity_score = existing.similarity_score
+                similarity_score = None if nearest is None else max(0.0, min(1.0, float(1 - nearest)))
+            else:
+                similarity_score = existing.similarity_score
 
-        await session.execute(
-            update(Section)
-            .where(Section.state_id == script_id, Section.position == position)
-            .values(
-                text=text,
-                title=title,
-                word_count=len(text.split()),
-                embedding=embedding,
-                image_prompt=image_prompt,
-                sources=existing.sources if not text_changed else [],
-                visual_plan=[] if text_changed else (existing.visual_plan or []),
-                similarity_score=similarity_score,
-                similarity_threshold=similarity_limit(deps.state_from_row(state)),
-                grounding_score=existing.grounding_score if not text_changed else None,
-                grounding_feedback=existing.grounding_feedback if not text_changed else None,
-                content_rev=Section.content_rev + 1,
-                video_status="pending",
-                video_error=None,
-            )
-        )
-        await session.execute(
-            update(State)
-            .where(State.id == script_id, State.final_video_status == "ready")
-            .values(final_video_status="outdated")
-        )
-        await session.commit()
-        section = (
             await session.execute(
-                select(Section).where(
-                    Section.state_id == script_id,
-                    Section.position == position,
+                update(Section)
+                .where(Section.state_id == script_id, Section.position == position)
+                .values(
+                    text=text,
+                    title=title,
+                    word_count=len(text.split()),
+                    embedding=embedding,
+                    image_prompt=image_prompt,
+                    image_path=image_path,
+                    image_metadata=image_metadata,
+                    sources=sources,
+                    visual_plan=enriched_plan,
+                    render_mode=existing.render_mode or state.render_mode,
+                    similarity_score=similarity_score,
+                    similarity_threshold=similarity_limit(deps.state_from_row(state)),
+                    grounding_score=grounding_score,
+                    grounding_feedback=grounding_feedback,
+                    content_rev=Section.content_rev + 1,
+                    video_status="pending",
+                    video_error=None,
                 )
             )
-        ).scalar_one_or_none()
+            await session.execute(
+                update(State)
+                .where(State.id == script_id, State.final_video_status == "ready")
+                .values(final_video_status="outdated")
+            )
+            await session.commit()
+            section = (
+                await session.execute(
+                    select(Section).where(
+                        Section.state_id == script_id,
+                        Section.position == position,
+                    )
+                )
+            ).scalar_one_or_none()
+    except Exception:
+        if new_paths:
+            await storage.delete_quiet(IMAGES_BUCKET, new_paths)
+        raise
 
     if section is None:
         raise HTTPException(404, f"section {position} not found")
+    if obsolete_paths:
+        await storage.delete_quiet(IMAGES_BUCKET, obsolete_paths)
     return await section_out(section)
-
 
 class RewriteIn(BaseModel):
     instruction: str = Field(min_length=1)
