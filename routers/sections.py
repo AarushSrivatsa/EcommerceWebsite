@@ -28,6 +28,7 @@ class SectionOut(BaseModel):
     image_prompt: str | None
     image_metadata: dict | None
     image_url: str | None
+    image_is_override: bool = False
     audio_url: str | None
     video_url: str | None
     credits_url: str | None
@@ -77,6 +78,13 @@ async def section_out(section: Section) -> SectionOut:
         image_prompt=section.image_prompt,
         image_metadata=section.image_metadata,
         image_url=image_url,
+        image_is_override=bool(
+            section.image_path and (
+                (section.image_metadata or {}).get("origin") == "user"
+                or not (section.visual_plan or [])
+                or section.image_path != (section.visual_plan or [{}])[0].get("image_path")
+            )
+        ),
         audio_url=audio_url,
         video_url=video_url,
         credits_url=credits_url,
