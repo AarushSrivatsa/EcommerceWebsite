@@ -140,9 +140,9 @@ async def render_section_video(section_id: uuid.UUID) -> None:
             image_paths: list[Path | None] = []
             for index in range(len(paragraphs)):
                 beat = plan[index] if index < len(plan) else {}
-                object_path = beat.get("image_path")
-                if not object_path and index == 0:
-                    object_path = section.image_path
+                # The user-facing section image is an override for the first beat.
+                # This ensures upload/reroll actions affect the actual rendered video.
+                object_path = section.image_path if index == 0 and section.image_path else beat.get("image_path")
                 if object_path:
                     local_path = folder / f"beat-{index + 1}{Path(object_path).suffix or '.jpg'}"
                     try:
@@ -211,6 +211,7 @@ async def render_section_video(section_id: uuid.UUID) -> None:
                         section_position=section.position,
                         video_type=state.video_type,
                         render_mode=mode,
+                        research_sources=section.sources or [],
                     )
                 memory.report(f"section render done (section {section.position})")
 
