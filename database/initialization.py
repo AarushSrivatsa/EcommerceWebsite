@@ -52,12 +52,7 @@ async def initialize_database() -> None:
         await connection.run_sync(_sync_model_columns)
         # The app now has one still-image path per section.
         await connection.execute(text(
-            "UPDATE states SET render_mode = 'image' "
-            "WHERE render_mode IS DISTINCT FROM 'image'"
-        ))
-        await connection.execute(text(
             "UPDATE sections AS section "
-            "SET render_mode = 'image', "
             "title = COALESCE(section.title, "
             "NULLIF(section.visual_plan->0->>'section_title', ''), "
             "NULLIF(section.visual_plan->0->>'on_screen_text', ''), "
