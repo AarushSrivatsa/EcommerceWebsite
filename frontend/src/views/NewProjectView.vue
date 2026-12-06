@@ -39,11 +39,11 @@ const typeHint: Record<VideoType, string> = {
 }
 
 const renderModeOptions = [
-  { value: 'documentary', label: 'Documentary', wpm: 145, bestFor: 'History, people, real events', description: 'Archival visuals, maps, evidence-board scenes and measured narration.' },
-  { value: 'explainer', label: 'Explainer', wpm: 155, bestFor: 'Science, technology, how things work', description: 'Diagrams, process visuals, counters and clear teaching moments.' },
-  { value: 'editorial', label: 'Editorial', wpm: 145, bestFor: 'Ideas, culture, research, commentary', description: 'Paper textures, document recreations, typography and annotations.' },
-  { value: 'cinematic', label: 'Cinematic', wpm: 135, bestFor: 'Narratives, biographies, immersive stories', description: 'Image-led scenes, deliberate camera movement and atmospheric sound.' },
-  { value: 'sleep', label: 'Facts to fall asleep to', wpm: 110, bestFor: 'Gentle curiosity, winding down, long listens', description: 'Calm factual narration, longer pauses, serene imagery and a soft ambient bed.' },
+  { value: 'documentary', label: 'Documentary', icon: 'book' as const, wpm: 145, bestFor: 'History, people, real events', description: 'Archival visuals, maps, evidence-board scenes and measured narration.' },
+  { value: 'explainer', label: 'Explainer', icon: 'layers' as const, wpm: 155, bestFor: 'Science, technology, how things work', description: 'Diagrams, process visuals, counters and clear teaching moments.' },
+  { value: 'editorial', label: 'Editorial', icon: 'pencil' as const, wpm: 145, bestFor: 'Ideas, culture, research, commentary', description: 'Paper textures, document recreations, typography and annotations.' },
+  { value: 'cinematic', label: 'Cinematic', icon: 'film' as const, wpm: 135, bestFor: 'Narratives, biographies, immersive stories', description: 'Image-led scenes, deliberate camera movement and atmospheric sound.' },
+  { value: 'sleep', label: 'Facts to fall asleep to', icon: 'clock' as const, wpm: 110, bestFor: 'Gentle curiosity, winding down, long listens', description: 'Calm factual narration, longer pauses, serene imagery and a soft ambient bed.' },
 ] as const
 
 const renderModeHint: Record<NewProjectForm['renderMode'], string> = {
@@ -85,11 +85,16 @@ async function submit() {
 
 <template>
   <div class="fade-up create-page">
-    <div class="create-heading">
+    <div class="create-heading create-heading-hero">
       <RouterLink to="/" class="back-link"><AppIcon name="chevron-left" :size="15" /> All projects</RouterLink>
-      <p class="eyebrow mt-5">NEW PROJECT</p>
-      <h1 class="page-title mt-2">Let’s make a video.</h1>
-      <p class="page-subtitle mt-2">Start with your idea. You can edit the script before creating any videos.</p>
+      <div class="create-heading-content">
+        <div>
+          <p class="eyebrow mt-5">NEW PROJECT · CREATIVE BRIEF</p>
+          <h1 class="page-title mt-2">Let’s make a video.</h1>
+          <p class="page-subtitle mt-2">Give the studio a direction. You’ll review and edit the script before any video is rendered.</p>
+        </div>
+        <div class="create-heading-stamp"><span><AppIcon name="sparkles" :size="18" /></span><strong>From prompt<br />to production</strong><small>YOUR NEXT STORY STARTS HERE</small></div>
+      </div>
     </div>
 
     <div class="create-layout mt-7">
@@ -151,8 +156,14 @@ async function submit() {
                 :aria-pressed="form.renderMode === style.value"
                 @click="form.renderMode = style.value"
               >
-                <span class="style-choice-heading"><strong>{{ style.label }}</strong><small>{{ style.bestFor }}</small></span>
-                <span class="style-choice-description">{{ style.description }}</span>
+                <span class="style-choice-visual" :class="'style-visual-' + style.value">
+                  <AppIcon :name="style.icon" :size="21" />
+                  <small>{{ style.value }}</small>
+                </span>
+                <span class="style-choice-copy">
+                  <span class="style-choice-heading"><strong>{{ style.label }}</strong><small>{{ style.bestFor }}</small></span>
+                  <span class="style-choice-description">{{ style.description }}</span>
+                </span>
                 <span v-if="form.renderMode === style.value" class="style-choice-check"><AppIcon name="check" :size="13" /> Selected</span>
               </button>
             </div>
@@ -253,9 +264,13 @@ async function submit() {
 
       <aside class="create-aside">
         <div class="summary-card">
-          <div class="summary-card-top"><span class="summary-spark"><AppIcon name="sparkles" :size="16" /></span><span>LIVE PREVIEW</span></div>
+          <div class="summary-card-top"><span class="summary-spark"><AppIcon name="sparkles" :size="16" /></span><span>LIVE CREATIVE BRIEF</span><span class="summary-live-dot">LIVE</span></div>
           <h2>{{ form.userPrompt.trim() || 'Your video idea' }}</h2>
-          <p class="summary-caption">Your project at a glance</p>
+          <p class="summary-caption">Your production plan updates as you make choices.</p>
+          <div class="summary-style-preview" :class="'summary-style-' + form.renderMode">
+            <span><AppIcon :name="renderModeOptions.find((style) => style.value === form.renderMode)?.icon ?? 'film'" :size="22" /></span>
+            <div><small>PRODUCTION DIRECTION</small><strong>{{ renderModeOptions.find((style) => style.value === form.renderMode)?.label }}</strong></div>
+          </div>
           <div class="summary-details">
             <div><span>Content</span><strong>{{ form.videoType === 'auto' ? 'Smart format' : form.videoType === 'facts' ? 'Facts' : 'Story' }}</strong></div>
             <div><span>Production</span><strong>{{ renderModeOptions.find((style) => style.value === form.renderMode)?.label }}</strong></div>
