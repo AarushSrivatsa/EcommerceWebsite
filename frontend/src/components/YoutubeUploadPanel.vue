@@ -5,6 +5,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import { useToast } from '@/lib/toast'
 import { usePolling } from '@/lib/usePolling'
 import { errorMessage } from '@/services/api'
+import { projectsStore } from '@/stores/projectsStore'
 import { youtubeService, type Privacy, type YoutubeChannel, type YoutubeUpload } from '@/services/youtubeService'
 
 const props = defineProps<{ projectId: string }>()
@@ -15,7 +16,7 @@ const busy = ref(false)
 const channels = ref<YoutubeChannel[]>([])
 const upload = ref<YoutubeUpload>({ status: 'none', url: null, error: null })
 
-const title = ref('')
+const title = ref((projectsStore.getProject(props.projectId)?.userPrompt ?? '').slice(0, 100))
 const description = ref('')
 const privacy = ref<Privacy>('private')
 
@@ -45,10 +46,14 @@ onMounted(async () => {
 
 async function pickChannel(event: Event) {
   const id = (event.target as HTMLSelectElement).value
+  if (!id || uploading.value || busy.value) return
+  busy.value = true
   try {
     channels.value = await youtubeService.selectChannel(id)
   } catch (e) {
     push(errorMessage(e), 'error', 6000)
+  } finally {
+    busy.value = false
   }
 }
 
@@ -85,7 +90,8 @@ async function send() {
     <template v-else>
       <div class="youtube-upload-channel">
         <label for="yt-channel" class="field-label">Upload destination</label>
-        <div><select id="yt-channel" :value="selected?.id" :disabled="uploading" @change="pickChannel">
+        <div><select id="yt-channel" :value="selected?.id ?? ''" :disabled="uploading || busy" @change="pickChannel">
+          <option value="" disabled>Select a channel…</option>
           <option v-for="c in channels" :key="c.id" :value="c.id">{{ c.name }}</option>
         </select><RouterLink to="/youtube">Manage channels</RouterLink></div>
       </div>
@@ -102,12 +108,12 @@ async function send() {
       </div>
 
       <div class="youtube-upload-fields">
-        <div><label for="yt-title" class="field-label">Video title</label><input id="yt-title" v-model="title" maxlength="100" placeholder="Leave empty to use the script’s title" /></div>
+        <div><label for="yt-title" class="field-label">Video title</label><input id="yt-title" v-model="title" maxlength="100" placeholder="Your video title" /><small class="field-hint">{{ title.length }}/100 characters · You can edit this before upload.</small></div>
         <div><label for="yt-description" class="field-label">Description</label><textarea id="yt-description" v-model="description" rows="3" maxlength="5000" placeholder="Add a description for your video…" /></div>
         <div><label for="yt-privacy" class="field-label">Visibility</label><select id="yt-privacy" v-model="privacy"><option value="private">Private</option><option value="unlisted">Unlisted</option><option value="public">Public</option></select></div>
       </div>
       <div class="youtube-upload-footer"><p>Choose visibility carefully. You can change it later on YouTube.</p>
-        <button :disabled="busy || !selected" class="primary-action" @click="send"><AppIcon name="upload" :size="15" /> {{ busy ? 'Starting upload…' : upload.status === 'done' ? 'Upload again' : 'Upload video' }}</button>
+        <button :disabled="busy || uploading || !selected" class="primary-action" @click="send"><AppIcon name="upload" :size="15" /> {{ busy ? 'Starting upload…' : uploading ? 'Uploading…' : upload.status === 'failed' ? 'Retry upload' : upload.status === 'done' ? 'Upload again' : 'Upload video' }}</button>
       </div>
     </template>
   </section>
