@@ -17,6 +17,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from media.audio_beds import generate_sleep_ambient_bed
+from media.production_styles import normalize_render_mode, cinematic_look
+
 log = logging.getLogger("cinematic_skill")
 
 SKILL_ROOT = (
@@ -258,15 +261,9 @@ def _normalise_durations(durations: list[float] | None, count: int, total: float
     return [value * correction for value in scaled]
 
 
-def _choose_look(title: str, video_type: str | None) -> str:
-    text = title.lower()
-    if any(word in text for word in ("product", "launch", "brand", "founder", "company", "business")):
-        return "studio"
-    if any(word in text for word in ("science", "physics", "engineering", "technology", "computer", "space")):
-        return "blueprint"
-    if video_type == "story" or any(word in text for word in ("history", "war", "biography", "documentary", "crime")):
-        return "wall"
-    return "slate"
+def _choose_look(title: str, video_type: str | None, render_mode: str) -> str:
+    """The selected production style owns the visual palette, not topic guessing."""
+    return cinematic_look(render_mode)
 
 
 def _write_project(
@@ -280,8 +277,10 @@ def _write_project(
     image_paths: list[Path | None],
     project_title: str,
     video_type: str | None,
+    render_mode: str,
 ) -> None:
     import shutil
+    render_mode = normalize_render_mode(render_mode)
 
     paragraphs = _paragraphs(story_text)
     if not paragraphs:
@@ -459,6 +458,7 @@ def render_full_skill_video(
         image_paths=image_paths,
         project_title=project_title,
         video_type=video_type,
+        render_mode=render_mode,
     )
 
     # Run the upstream asset and scene workflow as separate bounded processes. Only one
@@ -478,13 +478,25 @@ def render_full_skill_video(
     _run(prep_assets, project, timeout=360)
     _run(render, project, "--cues", timeout=240)
     _run(build_sfx, project, timeout=max(300, int(duration_sec * 8)))
-    _run(
-        mix_soundtrack, project,
+    mix_args = [
         "--voice", "audio/narration.mp3",
         "--sfx", "audio/sfx.wav",
         "--out", "audio/mix.m4a",
-        timeout=max(300, int(duration_sec * 8)),
-    )
+    ]
+    if render_mode == "sleep":
+        ambient = project / "audio" / "ambient-bed.wav"
+        generate_sleep_ambient_bed(ambient, duration_sec)
+        mix_args.extend([
+            "--music", "audio/ambient-bed.wav",
+            "--music-db", "-18",
+            "--sfx-db", "-30",
+            "--lufs", "-19",
+            "--fade-in", "12",
+            "--fade-out", "18",
+            "--duck-ratio", "2",
+            "--duck-threshold", "0.008",
+        ])
+    _run(mix_soundtrack, project, *mix_args, timeout=max(300, int(duration_sec * 8)))
     draft = project / "out" / "section.mp4"
     _run(
         render, project,
