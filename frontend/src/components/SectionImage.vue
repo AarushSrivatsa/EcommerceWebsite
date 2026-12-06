@@ -62,12 +62,13 @@ async function run(fn: () => Promise<void>, success: string) {
       </div>
       <div v-if="!section.imageUrl" class="section-image-empty">
         <AppIcon name="image" :size="24" />
-        <span>No image selected yet</span>
+        <span>No lead image selected</span>
       </div>
       <div v-if="busy" class="section-image-busy"><AppIcon name="loader" :size="18" class="animate-spin" /> Updating image</div>
     </div>
     <div class="section-image-details">
-      <div class="section-image-heading"><AppIcon name="image" :size="14" /> SECTION IMAGE</div>
+      <div class="section-image-heading"><AppIcon name="image" :size="14" /> LEAD IMAGE</div>
+      <p class="section-image-hint">This image is used for the opening visual beat. The rest of the video follows the AI storyboard below.</p>
       <p v-if="section.imageMetadata?.origin === 'commons'">
         <a v-if="section.imageMetadata.sourceUrl" :href="section.imageMetadata.sourceUrl" target="_blank" rel="noopener noreferrer">
           {{ section.imageMetadata.title || 'Open image source' }}
