@@ -123,8 +123,8 @@ def style_instructions(value: str | None, video_type: str | None = None) -> str:
             "sensory detail only when it is supported by the story's evidence."
         )
     return (
-        f"Production style: {profile['label']}\\n"
-        f"Writing direction: {writing}\\n"
+        f"Production style: {profile['label']}\n"
+        f"Writing direction: {writing}\n"
         f"Visual direction: {profile['visual_direction']}"
     )
 
