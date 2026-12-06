@@ -14,10 +14,10 @@ const { push } = useToast()
 
 const form = reactive<NewProjectForm>({
   userPrompt: '',
-  videoType: 'auto',
-  renderMode: 'documentary',
+  videoType: 'facts',
+  renderMode: 'sleep',
   estimatedDurationInMinutes: 3,
-  wordsPerMinute: 145,
+  wordsPerMinute: 110,
   totalSections: null,
   voiceModel: 'Zoey',
   similarityThreshold: null,
@@ -39,11 +39,11 @@ const typeHint: Record<VideoType, string> = {
 }
 
 const renderModeOptions = [
-  { value: 'documentary', label: 'Documentary', wpm: 145 },
-  { value: 'explainer', label: 'Explainer', wpm: 155 },
-  { value: 'editorial', label: 'Editorial', wpm: 145 },
-  { value: 'cinematic', label: 'Cinematic', wpm: 135 },
-  { value: 'sleep', label: 'Sleep facts', wpm: 110 },
+  { value: 'documentary', label: 'Documentary', wpm: 145, bestFor: 'History, people, real events', description: 'Archival visuals, maps, evidence-board scenes and measured narration.' },
+  { value: 'explainer', label: 'Explainer', wpm: 155, bestFor: 'Science, technology, how things work', description: 'Diagrams, process visuals, counters and clear teaching moments.' },
+  { value: 'editorial', label: 'Editorial', wpm: 145, bestFor: 'Ideas, culture, research, commentary', description: 'Paper textures, document recreations, typography and annotations.' },
+  { value: 'cinematic', label: 'Cinematic', wpm: 135, bestFor: 'Narratives, biographies, immersive stories', description: 'Image-led scenes, deliberate camera movement and atmospheric sound.' },
+  { value: 'sleep', label: 'Facts to fall asleep to', wpm: 110, bestFor: 'Gentle curiosity, winding down, long listens', description: 'Calm factual narration, longer pauses, serene imagery and a soft ambient bed.' },
 ] as const
 
 const renderModeHint: Record<NewProjectForm['renderMode'], string> = {
@@ -106,7 +106,7 @@ async function submit() {
             rows="5"
             maxlength="2000"
             :disabled="generating"
-            placeholder="Example: 7 strange things that happen in deep ocean…"
+            placeholder="Example: Strange things the deep ocean does at night…"
             class="prompt-input"
           />
           <div class="prompt-footer">
@@ -140,11 +140,22 @@ async function submit() {
           </div>
 
           <div class="field-group mt-5">
-            <label for="production-style" class="field-label">Production style</label>
-            <select id="production-style" v-model="form.renderMode">
-              <option v-for="style in renderModeOptions" :key="style.value" :value="style.value">{{ style.label }}</option>
-            </select>
-            <p class="field-hint">{{ renderModeHint[form.renderMode] }}</p>
+            <span class="field-label">Production style</span>
+            <div class="style-choice-grid" role="group" aria-label="Production style">
+              <button
+                v-for="style in renderModeOptions"
+                :key="style.value"
+                type="button"
+                class="style-choice"
+                :class="{ 'style-choice-selected': form.renderMode === style.value }"
+                :aria-pressed="form.renderMode === style.value"
+                @click="form.renderMode = style.value"
+              >
+                <span class="style-choice-heading"><strong>{{ style.label }}</strong><small>{{ style.bestFor }}</small></span>
+                <span class="style-choice-description">{{ style.description }}</span>
+                <span v-if="form.renderMode === style.value" class="style-choice-check"><AppIcon name="check" :size="13" /> Selected</span>
+              </button>
+            </div>
           </div>
 
           <div class="range-grid">
