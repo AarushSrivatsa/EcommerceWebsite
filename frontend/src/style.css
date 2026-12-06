@@ -1245,3 +1245,14 @@ button, a, input, select, textarea { touch-action: manipulation; }
 @media (max-width: 420px) {
   .project-card-tags { max-width: 70%; }
 }
+
+.section-image-restore {
+  color: #b9adcf !important;
+  background: transparent !important;
+  border-color: #504963 !important;
+}
+.section-image-restore:hover {
+  color: #e0d6fb !important;
+  border-color: #8876ae !important;
+  background: #242236 !important;
+}
