@@ -64,6 +64,43 @@ def _lines(value, width=35):
 def build_film(doc):
     beats = DATA["beats"]
     look = DATA.get("look", "wall")
+    mode = DATA.get("render_mode", "documentary")
+
+    # Sleep films are intentionally low-arousal: no title cards, badges, counters,
+    # underlines, automatic cues, whooshes, or high-contrast overlays.
+    if mode == "sleep":
+        film = Film(doc.duration, fps=24, look="night")
+        film.auto_cues = False
+        film.auto_whoosh = False
+        film.fade_in = min(9.0, max(4.0, doc.duration * 0.08))
+        film.fade_out = min(15.0, max(5.0, doc.duration * 0.12))
+        count = max(1, len(beats))
+        gap = 5600.0
+        for index, beat in enumerate(beats):
+            line_id = int(beat["id"])
+            start = float(doc.L(line_id))
+            end = float(doc.E(line_id))
+            x = (index - (count - 1) / 2) * gap
+            photo_key = beat.get("photo_key")
+            if photo_key:
+                film.add(Print(
+                    photo_key, x, 0, 4400,
+                    rot=0.0,
+                    t_in=max(0.0, start + 0.1),
+                    t_out=end + 1.0 if end < doc.duration - 1.0 else None,
+                    label=None,
+                    pin=False,
+                    paper=False,
+                    sfx=False,
+                ))
+            # When no suitable photo exists, let the quiet night canvas carry the pause.
+            film.shot(max(0.0, start), x - 120, 60, 0.38, rot=0.0,
+                      radius=5200, strength=0.08)
+            mid = min(max(start + 0.6, start + (end - start) * 0.68), max(start + 0.6, end - 0.25))
+            film.shot(min(doc.duration, mid), x + 80, 0, 0.43, rot=0.0,
+                      radius=5000, strength=0.10)
+        return film
+
     film = Film(doc.duration, fps=30, look=look)
     film.auto_cues = True
     film.auto_whoosh = True
@@ -321,6 +358,8 @@ def _write_project(
             "gap_after": 0.0,
         }
         segments.append(segment)
+        if render_mode == "sleep":
+            beat = {**beat, "hero_type": "quiet", "on_screen_text": "", "counter": None, "map_places": []}
         title = " ".join(str(beat.get("on_screen_text") or beat.get("visual") or paragraph).split())[:80]
         photo_key = None
         if image_path is not None and Path(image_path).is_file():
@@ -381,7 +420,8 @@ def _write_project(
                 map_places.append(name)
     (project / "scene_data.json").write_text(json.dumps({
         "title": project_title,
-        "look": _choose_look(project_title, video_type),
+        "look": _choose_look(project_title, video_type, render_mode),
+        "render_mode": render_mode,
         "beats": prepared_beats,
         "map_places": map_places[:6],
     }, ensure_ascii=False, indent=2), encoding="utf-8")
