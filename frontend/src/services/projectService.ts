@@ -45,6 +45,7 @@ interface SectionDto {
     query?: string | null
   } | null
   image_url: string | null
+  image_is_override?: boolean
   audio_url: string | null
   video_url: string | null
   credits_url: string | null
@@ -133,6 +134,7 @@ function toSection(s: SectionDto): Section {
       query: s.image_metadata.query ?? null,
     } : null,
     imageUrl: s.image_url,
+    imageIsOverride: s.image_is_override ?? false,
     videoUrl: s.video_url,
     creditsUrl: s.credits_url ?? null,
     subtitleUrl: s.subtitle_url ?? null,
