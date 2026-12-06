@@ -53,7 +53,7 @@ async def initialize_database() -> None:
         # The app now has one still-image path per section.
         await connection.execute(text(
             "UPDATE sections AS section "
-            "title = COALESCE(section.title, "
+            "SET title = COALESCE(section.title, "
             "NULLIF(section.visual_plan->0->>'section_title', ''), "
             "NULLIF(section.visual_plan->0->>'on_screen_text', ''), "
             "NULLIF(left(section.text, 100), '')), "
