@@ -58,6 +58,7 @@ export interface Section {
   imagePrompt: string | null
   imageMetadata: ImageMetadata | null
   imageUrl: string | null
+  imageIsOverride: boolean
   videoUrl: string | null
   creditsUrl: string | null
   subtitleUrl: string | null
