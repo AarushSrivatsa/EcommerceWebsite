@@ -63,13 +63,13 @@ def _lines(value, width=35):
 
 def build_film(doc):
     beats = DATA["beats"]
-    look = DATA.get("look", "wall")
     mode = DATA.get("render_mode", "documentary")
+    look = DATA.get("look", "wall")
 
-    # Sleep films are intentionally low-arousal: no title cards, badges, counters,
-    # underlines, automatic cues, whooshes, or high-contrast overlays.
+    # Sleep is an intentionally separate, low-arousal visual language.
+    # All output modes stay at 30 fps so section files remain concat-compatible.
     if mode == "sleep":
-        film = Film(doc.duration, fps=24, look="night")
+        film = Film(doc.duration, fps=30, look="night")
         film.auto_cues = False
         film.auto_whoosh = False
         film.fade_in = min(9.0, max(4.0, doc.duration * 0.08))
@@ -93,40 +93,47 @@ def build_film(doc):
                     paper=False,
                     sfx=False,
                 ))
-            # When no suitable photo exists, let the quiet night canvas carry the pause.
-            film.shot(max(0.0, start), x - 120, 60, 0.38, rot=0.0,
-                      radius=5200, strength=0.08)
+            # Slow, small camera drift. No flashes, labels, counters, stamps or cuts.
+            film.shot(max(0.0, start), x - 100, 40, 0.36, rot=0.0,
+                      radius=5600, strength=0.06)
             mid = min(max(start + 0.6, start + (end - start) * 0.68), max(start + 0.6, end - 0.25))
-            film.shot(min(doc.duration, mid), x + 80, 0, 0.43, rot=0.0,
-                      radius=5000, strength=0.10)
+            film.shot(min(doc.duration, mid), x + 80, 0, 0.40, rot=0.0,
+                      radius=5400, strength=0.07)
         return film
 
     film = Film(doc.duration, fps=30, look=look)
-    film.auto_cues = True
-    film.auto_whoosh = True
-    film.fade_in = 0.75
-    film.fade_out = min(2.4, max(0.7, doc.duration * 0.06))
+    film.auto_cues = mode != "cinematic"
+    film.auto_whoosh = mode not in {"cinematic", "editorial"}
+    film.fade_in = 1.15 if mode == "cinematic" else 0.75
+    film.fade_out = min(3.0, max(1.0, doc.duration * 0.07))
+
+    accent = {
+        "documentary": (184, 56, 43),
+        "explainer": (77, 178, 211),
+        "editorial": (174, 75, 57),
+        "cinematic": (211, 190, 153),
+    }.get(mode, (184, 56, 43))
+    ink = (34, 31, 28) if mode == "editorial" else (242, 235, 220)
 
     count = max(1, len(beats))
-    gap = 4200.0
+    gap = 4200.0 if mode != "cinematic" else 5200.0
     xs = [(index - (count - 1) / 2) * gap for index in range(count)]
-    map_data = None
     map_obj = None
-    map_names = DATA.get("map_places", [])
+    map_names = DATA.get("map_places", []) if mode in {"documentary", "explainer"} else []
     if map_names:
         try:
             map_obj = film.add(GeoMap(doc.map("world"), 6200, origin=(0, 0), look="explainer"))
-            map_data = map_obj
         except Exception:
             map_obj = None
 
     title = _short(DATA.get("title", "CINEMATIC FILM"), 42).upper()
-    film.add(BigText(title, 0, -2050, 390, 0.0, rgb=INK, shadow=False, grunge=False, type_on=0.9))
-    film.add(PenMark("underline", 0, -1870, min(7000, max(2200, len(title) * 205)), 30,
-                     t_in=min(1.0, doc.duration * 0.15), dur=0.65, width=18, rgb=ACCENT))
+    if mode != "cinematic":
+        film.add(BigText(title, 0, -2050, 390, 0.0, rgb=ink, shadow=False,
+                         grunge=False, type_on=0.9))
+        film.add(PenMark("underline", 0, -1870, min(7000, max(2200, len(title) * 205)), 30,
+                         t_in=min(1.0, doc.duration * 0.15), dur=0.65, width=18, rgb=accent))
 
     if map_obj:
-        # Let the viewer understand the geography before travelling to the evidence clusters.
         film.shot(min(1.25, doc.duration * 0.12), 0, 0, 0.14, radius=18000, strength=0.18)
         previous = None
         for place_index, name in enumerate(map_names):
@@ -152,68 +159,74 @@ def build_film(doc):
         kind = beat.get("hero_type", "archive")
         image_kind = beat.get("image_kind", "photo")
 
-        # Every beat is a designed cluster: an archive print or an explicitly labelled
-        # document recreation, a supporting card, a timed mark and a continuous camera move.
         if photo_key:
+            print_width = 3500 if mode == "cinematic" else (2700 if mode == "explainer" else 2380)
             print_item = film.add(Print(
-                photo_key, x, -350, 2380,
-                rot=(-0.65 if index % 2 else 0.55),
+                photo_key, x, -350, print_width,
+                rot=0.0 if mode == "cinematic" else (-0.45 if index % 2 else 0.35),
                 t_in=max(0.0, start + 0.08),
                 t_out=end + 0.65 if end < doc.duration - 0.8 else None,
-                label=_short(beat.get("photo_label") or hero, 24),
-                paper=(image_kind == "paper"),
+                label=None if mode == "cinematic" else _short(beat.get("photo_label") or hero, 24),
+                pin=mode != "cinematic",
+                paper=(image_kind == "paper" or (mode == "editorial" and image_kind == "doc")),
+                sfx=mode not in {"cinematic"},
             ))
-            if kind == "archive":
-                film.add(Stamp("ARCHIVE", x + 780, -1120, size=170, rot=-7,
-                               t_in=min(doc.duration - 0.1, start + 0.55), rgb=(164, 34, 27)))
+            if mode == "documentary" and kind == "archive":
+                film.add(Stamp("SOURCE", x + 780, -1120, size=160, rot=-7,
+                               t_in=min(doc.duration - 0.1, start + 0.55), rgb=accent))
                 if index % 2 == 0:
                     film.add(FilmFrame(print_item, t_in=min(doc.duration - 0.1, start + 0.35)))
-            if kind == "document":
-                film.add(Stamp("SOURCE", x + 780, -1120, size=150, rot=-5,
-                               t_in=min(doc.duration - 0.1, start + 0.55), rgb=(164, 34, 27)))
-        elif kind == "document":
-            # This is always labelled as a recreation; it is not presented as a real source document.
+            if mode == "editorial" and kind == "document":
+                film.add(Stamp("SOURCE IMAGE", x + 780, -1120, size=140, rot=-5,
+                               t_in=min(doc.duration - 0.1, start + 0.55), rgb=accent))
+        elif kind == "document" and mode in {"documentary", "editorial"}:
             film.add(PaperDoc(
-                x, -180, 2300, 3000, rot=(-0.4 if index % 2 else 0.35),
+                x, -180, 2300, 3000, rot=(-0.25 if index % 2 else 0.2),
                 t_in=max(0.0, start + 0.1),
                 header=(("DOCUMENT RECREATION", 150, "cond"),),
                 rows=14,
             ))
-            film.add(Stamp("RECREATION", x + 750, -1040, size=142, rot=-6,
-                           t_in=min(doc.duration - 0.1, start + 0.55), rgb=(164, 34, 27)))
-        else:
-            # When an archive has no reusable image, use the skill's native diagram/card
-            # language rather than pretending that a generated graphic is a real photograph.
+            if mode == "documentary":
+                film.add(Stamp("RECREATION", x + 750, -1040, size=142, rot=-6,
+                               t_in=min(doc.duration - 0.1, start + 0.55), rgb=accent))
+        elif mode != "cinematic":
+            # A designed explainer/editorial card is an intentional fallback,
+            # not a fake photograph or an invented archival source.
             film.add(Card(
                 x, -150, 2700, 1500,
                 t_in=max(0.0, start + 0.1),
                 title=hero or f"BEAT {index + 1:02d}",
                 lines=_lines(visual, 34),
-                accent=ACCENT,
-                title_size=210,
+                accent=accent,
+                title_size=210 if mode != "editorial" else 190,
                 body_size=116,
+                rgb=(247, 244, 235) if mode == "editorial" else (29, 42, 58),
+                text_rgb=(34, 31, 28) if mode == "editorial" else (239, 243, 248),
             ))
 
-        card_y = 1440
-        film.add(Card(
-            x + 160, card_y, 2800, 850,
-            t_in=min(doc.duration - 0.04, start + 0.22),
-            title=hero or f"BEAT {index + 1:02d}",
-            lines=_lines(visual, 43),
-            accent=ACCENT,
-            title_size=146,
-            body_size=82,
-            rgb=(245, 240, 230),
-            text_rgb=INK,
-        ))
-        if photo_key:
+        # Documentary and explainer videos use compact evidence/teaching captions.
+        # Editorial uses a paper-like caption. Cinematic deliberately stays image-led.
+        if mode in {"documentary", "explainer", "editorial"}:
+            card_y = 1440
+            film.add(Card(
+                x + 160, card_y, 2800, 850,
+                t_in=min(doc.duration - 0.04, start + 0.22),
+                title=hero or f"BEAT {index + 1:02d}",
+                lines=_lines(visual, 43),
+                accent=accent,
+                title_size=146 if mode != "editorial" else 132,
+                body_size=82,
+                rgb=(247, 244, 235) if mode == "editorial" else (245, 240, 230),
+                text_rgb=(34, 31, 28),
+            ))
+        if photo_key and mode in {"documentary", "explainer"}:
             film.add(StringLine((x + 160, 650), (x + 160, 1010),
                                 t_in=min(doc.duration - 0.04, start + 0.38), dur=0.6, sag=0.0, width=11))
 
         typed = _short(beat.get("on_screen_text"), 32).upper()
-        if typed:
+        if typed and mode in {"documentary", "explainer", "editorial"}:
             film.add(BigText(typed, x, -1570, 230, min(doc.duration - 0.05, start + 0.25),
-                             rgb=INK, shadow=False, grunge=False, type_on=0.42))
+                             rgb=ink, shadow=False, grunge=False, type_on=0.42))
         focus_word = beat.get("focus_word") or ""
         if not focus_word:
             words = re.findall(r"[A-Za-z]+", str(beat.get("spoken") or beat.get("narration") or ""))
@@ -222,37 +235,46 @@ def build_film(doc):
             hit_time = doc.W(line_id, focus_word) if focus_word else start + (end - start) * 0.68
         except Exception:
             hit_time = start + (end - start) * 0.68
-        film.add(PenMark("underline", x, 1700, 1600, 35,
-                         t_in=min(doc.duration - 0.03, hit_time), dur=0.55, width=19, rgb=ACCENT))
+
+        if mode in {"documentary", "explainer", "editorial"}:
+            film.add(PenMark("underline", x, 1700, 1600, 35,
+                             t_in=min(doc.duration - 0.03, hit_time),
+                             dur=0.55, width=19, rgb=accent))
 
         counter = beat.get("counter")
-        if isinstance(counter, dict) and isinstance(counter.get("value"), (int, float)):
+        if mode == "explainer" and isinstance(counter, dict) and isinstance(counter.get("value"), (int, float)):
             film.add(Counter(
                 x + 1120, 2280, 330, int(counter["value"]),
                 min(doc.duration - 0.05, hit_time), dur=0.95,
                 prefix=str(counter.get("prefix") or ""),
                 suffix=str(counter.get("suffix") or ""),
                 caption=_short(counter.get("caption") or "", 24) or None,
-                rgb=ACCENT,
+                rgb=accent,
             ))
 
-        if previous_anchor is not None:
+        if previous_anchor is not None and mode in {"documentary", "explainer"}:
             film.add(StringLine(previous_anchor, (x - 1120, -350),
                                 t_in=max(0.0, start - 0.18), dur=0.9, sag=0.08, width=10))
         previous_anchor = (x - 1120, -350)
 
-        # Land the camera just after the key spoken word, then drift before the next beat.
-        focus_t = min(max(start + 0.25, hit_time + 0.18), max(start + 0.25, end - 0.15))
-        film.shot(max(0.0, start), x - 120, 120, 0.48, rot=(-0.35 if index % 2 else 0.35),
-                  radius=1750, strength=0.38)
-        film.shot(min(doc.duration, focus_t), x, 180, 0.66, rot=(0.25 if index % 2 else -0.25),
-                  radius=1380, strength=0.52)
-        if end - focus_t > 0.55:
-            film.shot(max(focus_t + 0.2, end - 0.22), x + 120, 380, 0.56,
-                      radius=1950, strength=0.28)
+        if mode == "cinematic":
+            # Fewer, slower camera moves. The image is the hero, not a dashboard.
+            film.shot(max(0.0, start), x - 120, 80, 0.30, rot=0.0,
+                      radius=4600, strength=0.10)
+            focus_t = min(max(start + 0.8, start + (end - start) * 0.72), max(start + 0.8, end - 0.2))
+            film.shot(min(doc.duration, focus_t), x + 100, 0, 0.43, rot=0.0,
+                      radius=4200, strength=0.12)
+        else:
+            focus_t = min(max(start + 0.25, hit_time + 0.18), max(start + 0.25, end - 0.15))
+            film.shot(max(0.0, start), x - 120, 120, 0.48, rot=(-0.35 if index % 2 else 0.35),
+                      radius=1750, strength=0.38)
+            film.shot(min(doc.duration, focus_t), x, 180, 0.66, rot=(0.25 if index % 2 else -0.25),
+                      radius=1380, strength=0.52)
+            if end - focus_t > 0.55:
+                film.shot(max(focus_t + 0.2, end - 0.22), x + 120, 380, 0.56,
+                          radius=1950, strength=0.28)
 
-    # A deliberate final pull-back reveals the connected board rather than cutting away.
-    final_zoom = max(0.12, min(0.24, 11500 / (gap * count + 5500)))
+    final_zoom = max(0.18, min(0.30, 11500 / (gap * count + 5500))) if mode == "cinematic" else max(0.12, min(0.24, 11500 / (gap * count + 5500)))
     film.shot(doc.duration, 0, 0, final_zoom, radius=25000, strength=0.12)
     return film
 '''
