@@ -112,11 +112,19 @@ def style_profile(value: str | None) -> dict[str, object]:
     return STYLE_PROFILES[normalize_render_mode(value)]
 
 
-def style_instructions(value: str | None) -> str:
+def style_instructions(value: str | None, video_type: str | None = None) -> str:
     profile = style_profile(value)
+    writing = str(profile["script_direction"])
+    if normalize_render_mode(value) == "sleep" and video_type == "story":
+        writing = (
+            "Write a gentle, unhurried narrative suitable for listening while falling asleep. "
+            "Keep the story coherent and interesting without urgent hooks, cliffhangers, frightening "
+            "details, graphic imagery, or emotionally intense framing. Use calm transitions and "
+            "sensory detail only when it is supported by the story's evidence."
+        )
     return (
-        f"Production style: {profile['label']}\n"
-        f"Writing direction: {profile['script_direction']}\n"
+        f"Production style: {profile['label']}\\n"
+        f"Writing direction: {writing}\\n"
         f"Visual direction: {profile['visual_direction']}"
     )
 
