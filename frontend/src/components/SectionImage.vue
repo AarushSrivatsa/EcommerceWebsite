@@ -108,7 +108,7 @@ async function run(fn: () => Promise<void>, success: string) {
           :disabled="busy || section.videoStatus === 'processing'"
           @click="useStoryboardImage"
         >
-          <AppIcon name="undo-2" :size="14" />
+          <AppIcon name="refresh" :size="14" />
           {{ section.visualPlan.length ? 'Use storyboard image' : 'Remove image' }}
         </button>
       </div>
