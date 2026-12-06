@@ -17,6 +17,7 @@ import database.storage as storage
 from config import IMAGES_BUCKET
 from media.cinematic_assets import search_and_download
 from media.production_styles import normalize_render_mode, style_instructions
+from media.section_visuals import source_visual_assets
 from .BaseState import BaseState
 from database.initialization import SessionLocal
 from database.models import Section, State
@@ -548,7 +549,7 @@ async def writer_node(state: BaseState) -> dict:
 
     writer_prompt = (
         f"{brief}\n\n"
-        f"<production_style>\n{style_instructions(state.render_mode)}\n</production_style>\n\n"
+        f"<production_style>\n{style_instructions(state.render_mode, state.video_type)}\n</production_style>\n\n"
         f"<research_evidence>\n{evidence}\n</research_evidence>\n\n"
         f"<retrieval_note>\n{retrieval_note}\n</retrieval_note>\n\n"
         "Use source evidence for specific facts, dates, quantities, and named claims. "
@@ -615,95 +616,15 @@ async def push_section_node(state: BaseState) -> dict:
             )
         ).scalar_one_or_none()
 
-    keep_custom_image = bool(
-        previous and previous.image_path
-        and (previous.image_metadata or {}).get("origin") == "user"
-    )
-    old_image_paths = set()
-    if previous:
-        if previous.image_path:
-            old_image_paths.add(previous.image_path)
-        old_image_paths.update(
-            beat.get("image_path") for beat in (previous.visual_plan or [])
-            if beat.get("image_path")
+    enriched_plan, first_image_path, first_image_metadata, obsolete_paths, new_image_paths = (
+        await source_visual_assets(
+            state.id,
+            state.current_section,
+            visual_plan,
+            previous_section=previous,
         )
+    )
 
-    enriched_plan = []
-    new_image_paths = set()
-    first_image_path = previous.image_path if keep_custom_image else None
-    first_image_metadata = previous.image_metadata if keep_custom_image else None
-    with tempfile.TemporaryDirectory(prefix="section-visual-beats-") as temp_dir:
-        for index, beat in enumerate(visual_plan):
-            item = dict(beat)
-            # Source a fresh storyboard image even when a custom cover is active.
-            # The cover overrides beat one at render time, but removing it can reveal
-            # the newly sourced image rather than an asset from the previous narration.
-            query = item.get("image_search_query") or item.get("visual") or text
-            excluded = {
-                candidate.get("image_title") for candidate in enriched_plan
-                if candidate.get("image_title")
-            }
-            try:
-                asset = await asyncio.to_thread(
-                    search_and_download,
-                    query,
-                    Path(temp_dir),
-                    f"section-{state.current_section}-beat-{index + 1}",
-                    excluded,
-                )
-            except Exception as exc:
-                log.warning("visual asset search failed for section %s beat %s: %s",
-                            state.current_section, index + 1, exc)
-                asset = None
-            if asset:
-                local = Path(asset["path"])
-                object_path = (
-                    f"{state.id}/{state.current_section}-beat-{index + 1}-"
-                    f"{uuid.uuid4().hex[:10]}{local.suffix}"
-                )
-                await storage.upload_file(
-                    IMAGES_BUCKET, object_path, local,
-                    mimetypes.guess_type(local.name)[0] or "image/jpeg",
-                )
-                new_image_paths.add(object_path)
-                item.update({
-                    "image_path": object_path,
-                    "image_origin": "commons",
-                    "image_title": asset.get("title"),
-                    "image_credit": asset.get("credit"),
-                    "image_license": asset.get("license"),
-                    "image_license_url": asset.get("license_url"),
-                    "image_source_url": asset.get("source_url"),
-                    "image_search_query": asset.get("query") or query,
-                })
-            else:
-                item.update({"image_path": None, "image_origin": None})
-
-            if index == 0:
-                if keep_custom_image:
-                    first_image_path = previous.image_path
-                    first_image_metadata = previous.image_metadata
-                else:
-                    first_image_path = item.get("image_path")
-                    if item.get("image_origin") == "commons":
-                        first_image_metadata = {
-                            "origin": "commons",
-                            "title": item.get("image_title"),
-                            "credit": item.get("image_credit"),
-                            "license": item.get("image_license"),
-                            "license_url": item.get("image_license_url"),
-                            "source_url": item.get("image_source_url"),
-                            "query": item.get("image_search_query"),
-                        }
-                    else:
-                        first_image_metadata = {
-                            "origin": "none",
-                            "query": item.get("image_search_query") or image_prompt,
-                        }
-            enriched_plan.append(item)
-
-    # A manually uploaded image is not duplicated in the beat asset set.
-    obsolete_paths = old_image_paths - new_image_paths - ({first_image_path} if first_image_path else set())
     stmt = insert(Section).values(
         state_id=state.id,
         position=state.current_section,
@@ -747,12 +668,17 @@ async def push_section_node(state: BaseState) -> dict:
             "updated_at": func.now(),
         },
     )
-    async with SessionLocal() as session:
-        await session.execute(stmt)
-        await session.commit()
+    try:
+        async with SessionLocal() as session:
+            await session.execute(stmt)
+            await session.commit()
+    except Exception:
+        if new_image_paths:
+            await storage.delete_quiet(IMAGES_BUCKET, new_image_paths)
+        raise
 
     if obsolete_paths:
-        await storage.delete_quiet(IMAGES_BUCKET, list(obsolete_paths))
+        await storage.delete_quiet(IMAGES_BUCKET, obsolete_paths)
 
     update_state = {
         "current_node": "push_section",
