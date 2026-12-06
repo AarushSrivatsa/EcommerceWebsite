@@ -16,6 +16,8 @@ from config import OUTPUT_DIR, IMAGES_BUCKET, AUDIOS_BUCKET, VIDEOS_BUCKET
 from database.initialization import SessionLocal
 from database.models import Section, State
 from media.voice import DEFAULT_VOICE, build_image_video, generate_voiceover
+from media.cinematic_renderer import render_cinematic_video
+from media.production_styles import normalize_render_mode
 
 log = logging.getLogger("video_service")
 _render_lock = asyncio.Lock()
@@ -41,13 +43,19 @@ def _make_section_audio(
     words_per_minute: int,
     voice_model: str | None,
     folder: Path,
+    render_mode: str = "documentary",
 ) -> tuple[Path, dict]:
     audio = folder / "section.mp3"
+    mode = normalize_render_mode(render_mode)
+    sentence_silence = 0.55 if mode == "sleep" else 0.35
+    paragraph_silence = 1.5 if mode == "sleep" else (1.05 if mode == "cinematic" else 0.9)
     result = generate_voiceover(
         text,
         audio,
         target_wpm=words_per_minute,
         voice_model=voice_model or DEFAULT_VOICE,
+        sentence_silence=sentence_silence,
+        paragraph_silence=paragraph_silence,
     )
     return audio, result
 
@@ -109,18 +117,61 @@ async def render_section_video(section_id: uuid.UUID) -> None:
         uploaded_subtitle_path = None
         uncommitted_asset_paths: list[str] = []
         try:
-            if not section.image_path:
-                raise RuntimeError(
-                    "This section has no image yet. Reroll the image or upload your own before rendering."
+            mode = normalize_render_mode(section.render_mode or state.render_mode)
+            single_image = None
+            if mode == "image":
+                if not section.image_path:
+                    raise RuntimeError(
+                        "This legacy still-image section has no image. Reroll the image or upload your own."
+                    )
+                single_image = await storage.download_to(
+                    IMAGES_BUCKET,
+                    section.image_path,
+                    folder / f"section-image{Path(section.image_path).suffix or '.jpg'}",
                 )
-            single_image = await storage.download_to(
-                IMAGES_BUCKET,
-                section.image_path,
-                folder / f"section-image{Path(section.image_path).suffix or '.jpg'}",
-            )
+
+            paragraphs = [
+                " ".join(part.split())
+                for part in __import__("re").split(r"\\n\\s*\\n", section.text.strip())
+                if part.strip()
+            ]
+            plan = list(section.visual_plan or [])
+            image_paths: list[Path | None] = []
+            for index in range(len(paragraphs)):
+                beat = plan[index] if index < len(plan) else {}
+                object_path = beat.get("image_path")
+                if not object_path and index == 0:
+                    object_path = section.image_path
+                if object_path:
+                    local_path = folder / f"beat-{index + 1}{Path(object_path).suffix or '.jpg'}"
+                    try:
+                        image_paths.append(await storage.download_to(IMAGES_BUCKET, object_path, local_path))
+                    except Exception as exc:
+                        log.warning("could not download beat image for section %s beat %s: %s",
+                                    section.position, index + 1, exc)
+                        image_paths.append(None)
+                else:
+                    image_paths.append(None)
+
+            # The cinematic director receives one image slot per narrated paragraph.
+            # Missing imagery is allowed: the engine falls back to an authored graphic scene.
+            if len(plan) != len(paragraphs):
+                plan = [
+                    plan[index] if index < len(plan) else {
+                        "narration": paragraph,
+                        "visual": paragraph,
+                        "image_search_query": paragraph[:180],
+                        "on_screen_text": "",
+                        "hero_type": "quiet" if mode == "sleep" else "archive",
+                        "image_kind": "photo",
+                        "map_places": [],
+                    }
+                    for index, paragraph in enumerate(paragraphs)
+                ]
+
             heading_label = "Fact" if state.video_type == "facts" else "Chapter"
             heading_text = f"{heading_label} {section.position}: {section.title or 'Untitled'}"
-            spoken_text = f"{heading_text}. {section.text}"
+            spoken_text = f"{heading_text}. {section.text}" if mode == "image" else section.text
 
             async with memory.heavy:
                 memory.report(f"narration start (section {section.position})")
@@ -130,18 +181,36 @@ async def render_section_video(section_id: uuid.UUID) -> None:
                     state.words_per_minute,
                     state.voice_model,
                     folder,
+                    mode,
                 )
                 video = folder / "section.mp4"
-                memory.report(f"still-image title-card render start (section {section.position})")
-                await asyncio.to_thread(
-                    build_image_video,
-                    single_image,
-                    audio,
-                    video,
-                    voice_timing["duration_sec"],
-                    title_label=f"{heading_label.upper()} {section.position}:",
-                    title=section.title or "Untitled",
-                )
+                if mode == "image":
+                    memory.report(f"still-image render start (section {section.position})")
+                    await asyncio.to_thread(
+                        build_image_video,
+                        single_image,
+                        audio,
+                        video,
+                        voice_timing["duration_sec"],
+                        title_label=f"{heading_label.upper()} {section.position}:",
+                        title=section.title or "Untitled",
+                    )
+                else:
+                    memory.report(f"cinematic render start ({mode}, section {section.position})")
+                    await asyncio.to_thread(
+                        render_cinematic_video,
+                        story_text=spoken_text,
+                        audio_path=audio,
+                        output_path=video,
+                        duration_sec=voice_timing["duration_sec"],
+                        paragraph_durations=voice_timing.get("paragraph_durations_sec"),
+                        visual_plan=plan,
+                        image_paths=image_paths,
+                        project_title=state.user_prompt or section.title or "Untitled film",
+                        section_position=section.position,
+                        video_type=state.video_type,
+                        render_mode=mode,
+                    )
                 memory.report(f"section render done (section {section.position})")
 
             audio_path = f"{state.id}/{section.id}-{revision}.mp3"
