@@ -38,6 +38,13 @@ async function reroll() {
   await run(() => projectsStore.rerollSectionImage(props.projectId, props.section.position), 'New public image found')
 }
 
+async function useStoryboardImage() {
+  const message = props.section.visualPlan.length
+    ? 'Storyboard image restored for the first beat'
+    : 'Lead image removed'
+  await run(() => projectsStore.removeSectionImage(props.projectId, props.section.position), message)
+}
+
 async function run(fn: () => Promise<void>, success: string) {
   busy.value = true
   try {
@@ -93,6 +100,16 @@ async function run(fn: () => Promise<void>, success: string) {
         </button>
         <button type="button" :disabled="busy || section.videoStatus === 'processing'" @click="input?.click()">
           <AppIcon name="upload" :size="14" /> {{ section.imageMetadata?.origin === 'user' ? 'Replace custom image' : 'Add custom image' }}
+        </button>
+        <button
+          v-if="section.imageIsOverride"
+          type="button"
+          class="section-image-restore"
+          :disabled="busy || section.videoStatus === 'processing'"
+          @click="useStoryboardImage"
+        >
+          <AppIcon name="undo-2" :size="14" />
+          {{ section.visualPlan.length ? 'Use storyboard image' : 'Remove image' }}
         </button>
       </div>
       <input ref="input" type="file" :accept="ALLOWED.join(',')" class="hidden" :disabled="busy || section.videoStatus === 'processing'" @change="upload" />
