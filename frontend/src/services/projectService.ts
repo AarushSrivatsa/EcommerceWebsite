@@ -54,10 +54,10 @@ interface SectionDto {
   updated_at: string | null
   sources: { title: string; url: string; domain: string | null; excerpt: string; similarity: number }[]
   visual_plan: {
-    narration: string
-    visual: string
-    on_screen_text: string
-    camera: string
+    narration?: string
+    visual?: string
+    on_screen_text?: string
+    camera?: string
     hero_type?: string | null
     image_kind?: string | null
     section_title?: string | null
@@ -140,10 +140,10 @@ function toSection(s: SectionDto): Section {
     videoError: s.video_error,
     sources: s.sources ?? [],
     visualPlan: (s.visual_plan ?? []).map((beat) => ({
-      narration: beat.narration,
-      visual: beat.visual,
-      onScreenText: beat.on_screen_text,
-      camera: beat.camera,
+      narration: beat.narration ?? '',
+      visual: beat.visual ?? beat.image_search_query ?? '',
+      onScreenText: beat.on_screen_text ?? '',
+      camera: beat.camera ?? 'slow drift',
       heroType: beat.hero_type ?? null,
       imageKind: beat.image_kind ?? null,
       sectionTitle: beat.section_title ?? null,
