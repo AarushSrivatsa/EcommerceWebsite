@@ -16,7 +16,6 @@ import { useToast } from '@/lib/toast'
 import { usePolling } from '@/lib/usePolling'
 import { errorMessage } from '@/services/api'
 import { projectsStore } from '@/stores/projectsStore'
-import type { RenderMode } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
@@ -36,7 +35,7 @@ type Tab = 'sections' | 'video' | 'settings'
 const tab = ref<Tab>('sections')
 const tabs: { value: Tab; label: string }[] = [
   { value: 'sections', label: 'Sections' },
-  { value: 'video', label: 'Final video' },
+  { value: 'video', label: 'Video & publish' },
   { value: 'settings', label: 'Settings' },
 ]
 
@@ -161,7 +160,7 @@ const pendingSections = computed(() => sections.value.filter((s) => s.videoStatu
 const rendering = computed(() => sections.value.some((s) => s.videoStatus === 'processing'))
 const canBuild = computed(() =>
   !busy.value &&
-  !writing.value &&
+  project.value?.generationStatus === 'ready' &&
   sections.value.length > 0 &&
   (project.value?.renderMode !== 'image' || sections.value.every((section) => !!section.imageUrl)) &&
   videoStatus.value !== 'processing'
@@ -191,15 +190,20 @@ async function removeVideo() {
 const voice = ref('')
 const wpm = ref(150)
 const similarity = ref(88)
-const renderMode = ref<RenderMode>('documentary')
-const renderModeOptions: { value: RenderMode; label: string; description: string }[] = [
-  { value: 'image', label: 'Legacy still image', description: 'One still image and a title card.' },
-  { value: 'documentary', label: 'Cinematic documentary', description: 'Archival visuals, evidence-board compositions and maps.' },
-  { value: 'explainer', label: 'Modern YouTube explainer', description: 'Diagrams, counters, visual comparisons and clear teaching scenes.' },
-  { value: 'editorial', label: 'Editorial motion graphics', description: 'Paper, documents, typography and animated annotations.' },
-  { value: 'cinematic', label: 'Cinematic storytelling', description: 'Image-led scenes, deliberate camera moves and atmospheric sound.' },
-  { value: 'sleep', label: 'Facts to fall asleep to', description: 'Slow narration, long pauses, serene imagery and a soft ambient bed.' },
-]
+const renderModeOptions = {
+  image: { label: 'Legacy still image', description: 'One still image and a title card.' },
+  documentary: { label: 'Cinematic documentary', description: 'Archival visuals, evidence-board compositions and maps.' },
+  explainer: { label: 'Modern YouTube explainer', description: 'Diagrams, counters, visual comparisons and clear teaching scenes.' },
+  editorial: { label: 'Editorial motion graphics', description: 'Paper, documents, typography and animated annotations.' },
+  cinematic: { label: 'Cinematic storytelling', description: 'Image-led scenes, deliberate camera moves and atmospheric sound.' },
+  sleep: { label: 'Facts to fall asleep to', description: 'Slow narration, long pauses, serene imagery and a soft ambient bed.' },
+} as const
+const renderModeMeta = computed(() => renderModeOptions[project.value?.renderMode ?? 'documentary'])
+const generationProgress = computed(() => {
+  const p = project.value
+  if (!p || !p.totalSections) return 0
+  return Math.min(100, Math.round((p.sectionsCompleted / p.totalSections) * 100))
+})
 watch(
   () => project.value?.id,
   () => {
@@ -208,14 +212,12 @@ watch(
     voice.value = p.voiceModel
     wpm.value = p.wordsPerMinute
     similarity.value = Math.round(p.similarityThreshold * 100)
-    renderMode.value = p.renderMode
   },
   { immediate: true },
 )
 const mediaSettingsChanged = computed(() => !!project.value && (
   voice.value !== project.value.voiceModel ||
-  wpm.value !== project.value.wordsPerMinute ||
-  renderMode.value !== project.value.renderMode
+  wpm.value !== project.value.wordsPerMinute
 ))
 const settingsChanged = computed(() => !!project.value && (
   mediaSettingsChanged.value || similarity.value !== Math.round(project.value.similarityThreshold * 100)
@@ -224,9 +226,9 @@ const settingsChanged = computed(() => !!project.value && (
 async function saveSettings() {
   const needsRerender = mediaSettingsChanged.value
   const message = needsRerender
-    ? 'Production settings saved. All section videos are marked for re-render.'
+    ? 'Narration settings saved. All section videos are marked for re-render.'
     : 'Similarity limit saved. It applies to future sections and AI rewrites.'
-  if (await run(() => projectsStore.updateSettings(id.value, voice.value, wpm.value, similarity.value / 100, renderMode.value), message)) {
+  if (await run(() => projectsStore.updateSettings(id.value, voice.value, wpm.value, similarity.value / 100), message)) {
     if (needsRerender) watchRender()
   }
 }
@@ -254,10 +256,23 @@ async function removeProject() {
         </p>
       </div>
       <div class="project-statuses">
+        <span class="render-style-pill">{{ renderModeMeta.label }}</span>
         <StatusBadge :status="project.generationStatus" />
         <StatusBadge :status="project.finalVideoStatus" />
       </div>
     </header>
+
+    <ol class="project-journey" aria-label="Project workflow">
+      <li :class="{ 'journey-step-done': project.generationStatus === 'ready', 'journey-step-active': project.generationStatus === 'generating', 'journey-step-error': project.generationStatus === 'failed' }">
+        <span>01</span><div><strong>Script</strong><small>{{ project.generationStatus === 'ready' ? 'Ready to review' : project.generationStatus === 'generating' ? 'Research & writing' : 'Needs attention' }}</small></div>
+      </li>
+      <li :class="{ 'journey-step-done': videoStatus === 'ready', 'journey-step-active': videoStatus === 'processing', 'journey-step-error': videoStatus === 'failed' }">
+        <span>02</span><div><strong>Video</strong><small>{{ videoStatus === 'ready' ? 'Rendered' : videoStatus === 'processing' ? 'Rendering scenes' : project.generationStatus !== 'ready' ? 'Waiting for script' : 'Ready to build' }}</small></div>
+      </li>
+      <li :class="{ 'journey-step-active': videoStatus === 'ready' }">
+        <span>03</span><div><strong>Publish</strong><small>{{ videoStatus === 'ready' ? 'Ready for YouTube' : 'Unlocks when video is ready' }}</small></div>
+      </li>
+    </ol>
 
     <div v-if="project.generationStatus === 'failed'" class="project-alert project-alert-danger">
       <div><strong>Script generation paused</strong><p>Completed {{ project.sectionsCompleted }} of {{ project.totalSections || 'the planned' }} sections.<template v-if="project.generationError"> {{ project.generationError }}</template></p></div>
@@ -269,6 +284,10 @@ async function removeProject() {
         <strong>{{ project.researchStatus === 'pending' ? 'Researching your topic' : 'Writing your script' }}</strong>
         <p v-if="project.researchStatus === 'pending'">Finding useful sources and planning the sections before drafting begins.</p>
         <p v-else>{{ project.sectionsCompleted }} of {{ project.totalSections || 'the planned' }} sections completed. New sections will appear below.</p>
+        <div v-if="project.totalSections" class="workflow-progress" role="progressbar" :aria-valuenow="generationProgress" aria-valuemin="0" aria-valuemax="100">
+          <div class="workflow-progress-track"><span :style="{ width: generationProgress + '%' }" /></div>
+          <small>{{ generationProgress }}% complete</small>
+        </div>
       </div>
     </div>
 
@@ -363,6 +382,22 @@ async function removeProject() {
               @changed="watchRender"
             />
 
+            <details v-if="s.visualPlan.length" class="section-storyboard">
+              <summary>Storyboard · {{ s.visualPlan.length }} visual beats</summary>
+              <div class="storyboard-grid">
+                <article v-for="(beat, index) in s.visualPlan" :key="index" class="storyboard-beat">
+                  <img v-if="beat.imageUrl" :src="beat.imageUrl" :alt="beat.visual || 'Storyboard image'" loading="lazy" />
+                  <div v-else class="storyboard-placeholder"><AppIcon name="image" :size="20" /><span>Graphic scene</span></div>
+                  <div class="storyboard-beat-copy">
+                    <div><span>BEAT {{ String(index + 1).padStart(2, '0') }}</span><small>{{ beat.heroType || 'scene' }}</small></div>
+                    <strong>{{ beat.visual }}</strong>
+                    <p>{{ beat.narration }}</p>
+                    <em v-if="beat.onScreenText">{{ beat.onScreenText }}</em>
+                  </div>
+                </article>
+              </div>
+            </details>
+
             <video
               v-if="s.videoUrl && s.videoStatus === 'ready'"
               :src="s.videoUrl"
@@ -438,15 +473,12 @@ async function removeProject() {
 
       <section v-else class="project-settings-page">
         <div class="settings-card">
-          <div class="project-content-heading"><div><h2>Video settings</h2><p>Set the narrator and writing preferences.</p></div></div>
+          <div class="project-content-heading"><div><h2>Video settings</h2><p>Fine-tune the narrator and writing checks. The production style is fixed because it also shapes the script and storyboard.</p></div></div>
+          <div class="settings-style-summary">
+            <div><span class="field-label">Production style</span><strong>{{ renderModeMeta.label }}</strong><p>{{ renderModeMeta.description }}</p></div>
+            <span class="settings-style-lock">Fixed for this script</span>
+          </div>
           <div class="settings-fields">
-            <div>
-              <label for="render-style" class="field-label">Production style</label>
-              <select id="render-style" v-model="renderMode">
-                <option v-for="style in renderModeOptions" :key="style.value" :value="style.value">{{ style.label }}</option>
-              </select>
-              <p class="field-hint">{{ renderModeOptions.find((style) => style.value === renderMode)?.description }}</p>
-            </div>
             <div><label for="voice" class="field-label">Narrator voice</label>
               <select id="voice" v-model="voice">
                 <option v-for="v in voices" :key="v.id" :value="v.id">{{ v.label }} — {{ v.accent }}</option>
@@ -463,7 +495,7 @@ async function removeProject() {
               </div>
               <input id="s-similarity" v-model.number="similarity" type="range" min="60" max="100" step="1" />
               <div class="range-ends"><span>Stricter</span><span>More permissive</span></div>
-              <p class="field-hint">This is semantic embedding similarity, not an exact text-match score. A section at or above the limit is retried up to three times. The score and limit used remain visible on each section. Existing videos are not affected.</p>
+              <p class="field-hint">This controls how similar a newly written section may be to earlier sections. It affects future writing and AI rewrites, not existing narration.</p>
             </div>
           </div>
           <div class="settings-footer"><span>Current runtime: {{ runtime }}</span><button :disabled="!settingsChanged || busy || writing" class="primary-action" @click="saveSettings">Save settings</button></div>
@@ -472,7 +504,7 @@ async function removeProject() {
           <div><strong>Delete this project</strong><p>This permanently removes the project, its sections and generated files.</p></div>
           <button class="text-danger-action" @click="deleting = true">Delete project</button>
         </div>
-      </section>
+      </section>>
     </template>
 
     <BaseModal v-if="editing !== null" :title="'Edit section ' + editing" width-class="max-w-2xl" @close="editing = null">
