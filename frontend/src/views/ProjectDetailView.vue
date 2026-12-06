@@ -377,7 +377,7 @@ async function removeProject() {
             <p v-else-if="s.videoStatus === 'pending'" class="section-video-note">This section preview has not been rendered yet.</p>
             <div class="section-preview-actions">
               <button
-                :disabled="busy || !s.imageUrl || s.videoStatus === 'processing' || writing"
+                :disabled="busy || (project.renderMode === 'image' && !s.imageUrl) || s.videoStatus === 'processing' || writing"
                 class="secondary-action"
                 @click="renderSection(s.position)"
               >
