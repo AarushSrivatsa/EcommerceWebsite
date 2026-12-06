@@ -1,6 +1,7 @@
 """Render section videos and stitch them into a final video."""
 import asyncio
 import logging
+import re
 import shutil
 import subprocess
 import tempfile
@@ -132,7 +133,7 @@ async def render_section_video(section_id: uuid.UUID) -> None:
 
             paragraphs = [
                 " ".join(part.split())
-                for part in __import__("re").split(r"\\n\\s*\\n", section.text.strip())
+                for part in re.split(r"\n\s*\n", section.text.strip())
                 if part.strip()
             ]
             plan = list(section.visual_plan or [])
