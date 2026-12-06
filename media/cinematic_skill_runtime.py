@@ -480,8 +480,11 @@ def render_full_skill_video(
     project_title: str,
     section_position: int,
     video_type: str | None = None,
+    render_mode: str = "documentary",
+    research_sources: list[dict] | None = None,
 ) -> Path:
     """Prepare and run the vendored upstream Cinematic Skill, including audio and attribution."""
+    render_mode = normalize_render_mode(render_mode)
     audio_path = Path(audio_path).resolve()
     output_path = Path(output_path).resolve()
     project = (output_path.parent / f"cinematic-skill-section-{section_position}").resolve()
@@ -532,7 +535,7 @@ def render_full_skill_video(
             "--sfx-db", "-30",
             "--lufs", "-19",
             "--fade-in", "12",
-            "--fade-out", "18",
+            "--fade-out", str(min(18.0, max(1.0, duration_sec * 0.35))),
             "--duck-ratio", "2",
             "--duck-threshold", "0.008",
         ])
@@ -551,6 +554,18 @@ def render_full_skill_video(
     if credits.exists():
         _run_commons_credits(fetch_commons, project)
     credits_markdown = project / "credits.md"
+    if research_sources:
+        with credits_markdown.open("a", encoding="utf-8") as handle:
+            handle.write("\\n## Research sources\\n\\n")
+            seen = set()
+            for source in research_sources:
+                url = str(source.get("url") or "").strip()
+                title = " ".join(str(source.get("title") or "Research source").split())
+                if not url or url in seen:
+                    continue
+                seen.add(url)
+                domain = str(source.get("domain") or "").strip()
+                handle.write(f"- [{title}]({url})" + (f" — {domain}" if domain else "") + "\\n")
     if credits_markdown.exists() and (project / "map.json").exists():
         with credits_markdown.open("a", encoding="utf-8") as handle:
             handle.write(
