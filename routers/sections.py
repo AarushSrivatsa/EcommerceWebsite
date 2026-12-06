@@ -63,6 +63,12 @@ async def section_out(section: Section) -> SectionOut:
         storage.url(VIDEOS_BUCKET, section.credits_path),
         storage.url(VIDEOS_BUCKET, section.subtitle_path),
     )
+    # Display the user-facing lead-image override on storyboard beat one. The
+    # database still retains the underlying beat image as a fallback when the
+    # override is removed, so the storyboard never loses its sourced asset.
+    if visual_plan and image_url:
+        visual_plan[0]["image_url"] = image_url
+
     return SectionOut(
         position=section.position,
         text=section.text,
