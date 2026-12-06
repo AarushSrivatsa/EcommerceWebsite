@@ -183,12 +183,11 @@ export async function resumeGeneration(id: string): Promise<Project> {
   return toProject(await api.post<ScriptDto>(`/scripts/${id}/generate`))
 }
 
-export async function updateSettings(id: string, voiceModel: string, wordsPerMinute: number, similarityThreshold: number, renderMode: RenderMode): Promise<Project> {
+export async function updateSettings(id: string, voiceModel: string, wordsPerMinute: number, similarityThreshold: number): Promise<Project> {
   return toProject(await api.patch<ScriptDto>(`/scripts/${id}`, {
     voice_model: voiceModel,
     words_per_minute: wordsPerMinute,
     similarity_threshold: similarityThreshold,
-    render_mode: renderMode,
   }))
 }
 
