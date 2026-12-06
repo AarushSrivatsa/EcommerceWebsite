@@ -136,23 +136,20 @@ class ScriptUpdate(BaseModel):
     voice_model: str | None = None
     words_per_minute: int | None = Field(default=None, ge=60, le=300)
     similarity_threshold: float | None = Field(default=None, ge=0.5, le=1)
-    render_mode: Literal["documentary", "explainer", "editorial", "cinematic", "sleep"] | None = None
 
 
 @router.patch("/{script_id}", response_model=ScriptOut)
 async def update_script(script_id: uuid.UUID, body: ScriptUpdate):
     state = await deps.script_or_404(script_id)
     requested = body.model_dump(exclude_unset=True)
-    if state.generation_status == "generating" and ({"similarity_threshold", "render_mode"} & requested.keys()):
-        raise HTTPException(409, "writing or production settings cannot be changed while sections are being generated")
+    if state.generation_status == "generating" and "similarity_threshold" in requested:
+        raise HTTPException(409, "the similarity limit cannot be changed while sections are being generated")
     changes = {
         key: value
         for key, value in body.model_dump(exclude_unset=True).items()
         if getattr(state, key) != value
     }
-    if "render_mode" in changes:
-        changes["render_mode"] = normalize_render_mode(changes["render_mode"])
-    render_changes = {"voice_model", "words_per_minute", "render_mode"} & changes.keys()
+    render_changes = {"voice_model", "words_per_minute"} & changes.keys()
 
     if changes:
         async with SessionLocal() as session:
@@ -166,8 +163,6 @@ async def update_script(script_id: uuid.UUID, body: ScriptUpdate):
                     "video_status": "pending",
                     "video_error": None,
                 }
-                if "render_mode" in render_changes:
-                    section_changes["render_mode"] = changes["render_mode"]
                 await session.execute(
                     update(Section)
                     .where(Section.state_id == script_id)
