@@ -58,6 +58,11 @@ interface SectionDto {
     visual: string
     on_screen_text: string
     camera: string
+    hero_type?: string | null
+    image_kind?: string | null
+    section_title?: string | null
+    map_places?: string[]
+    counter?: { value: number; prefix?: string; suffix?: string; caption?: string } | null
     image_url?: string | null
     image_origin?: 'commons' | 'user' | null
     image_title?: string | null
@@ -139,6 +144,11 @@ function toSection(s: SectionDto): Section {
       visual: beat.visual,
       onScreenText: beat.on_screen_text,
       camera: beat.camera,
+      heroType: beat.hero_type ?? null,
+      imageKind: beat.image_kind ?? null,
+      sectionTitle: beat.section_title ?? null,
+      mapPlaces: beat.map_places ?? [],
+      counter: beat.counter ?? null,
       imageUrl: beat.image_url ?? null,
       imageOrigin: beat.image_origin ?? null,
       imageTitle: beat.image_title ?? null,
