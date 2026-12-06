@@ -25,6 +25,11 @@ export interface VisualBeat {
   visual: string
   onScreenText: string
   camera: string
+  heroType?: string | null
+  imageKind?: string | null
+  sectionTitle?: string | null
+  mapPlaces?: string[]
+  counter?: { value: number; prefix?: string; suffix?: string; caption?: string } | null
   imageUrl: string | null
   imageOrigin?: 'commons' | 'user' | null
   imageTitle?: string | null
