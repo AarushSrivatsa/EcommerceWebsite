@@ -16,6 +16,7 @@ import memory
 import database.storage as storage
 from config import IMAGES_BUCKET
 from media.cinematic_assets import search_and_download
+from media.production_styles import normalize_render_mode, style_instructions
 from .BaseState import BaseState
 from database.initialization import SessionLocal
 from database.models import Section, State
@@ -305,37 +306,86 @@ async def verify_section_grounding(text: str, sources: list[dict]) -> tuple[floa
         return None, "The automatic evidence check could not be completed."
 
 
-async def make_visual_plan(text: str) -> list[dict]:
-    """Plan one clear section heading and one authentic, searchable still image."""
-    clean_text = " ".join(text.split())
+def _visual_paragraphs(text: str) -> list[str]:
+    return [
+        " ".join(part.split())
+        for part in re.split(r"\\n\\s*\\n", text.strip())
+        if part.strip()
+    ]
+
+
+async def make_visual_plan(text: str, render_mode: str | None = None) -> list[dict]:
+    """Create one directed, searchable visual beat for every spoken paragraph."""
+    paragraphs = _visual_paragraphs(text)
+    if not paragraphs:
+        return []
+
+    mode = normalize_render_mode(render_mode)
+    guidance = style_instructions(mode)
+    numbered = "\\n".join(f"{index + 1}. {paragraph}" for index, paragraph in enumerate(paragraphs))
     try:
         reply = await ask(summary_llm, [
             ("system",
-             "Prepare one narrated explainer section for a still-image video. "
-             "Return JSON only with: 'title' (a concise, specific 4-9 word headline), "
-             "'visual' (the real subject the image should show), and "
-             "'image_search_query' (a concise Wikimedia Commons query for a public-domain, "
-             "CC0, CC BY or CC BY-SA photograph or archival image). "
-             "Choose a concrete subject, person, place, object or event that genuinely illustrates "
-             "the narration. Do not suggest a cinematic sequence, motion, effects, maps or graphic design. "
-             "Do not invent a source or use a merely decorative picture."),
-            ("user", clean_text[:6000]),
+             "You are a film's visual director. Convert a narration passage into a timed visual beat list. "
+             "Return one JSON object with a concise 'title' and a 'beats' array containing EXACTLY one item "
+             "for each numbered narration paragraph, in the same order. Each item must have: "
+             "'visual' (a concrete, filmable subject or graphic composition), "
+             "'image_search_query' (a useful Wikimedia Commons search phrase for reusable visual material), "
+             "'on_screen_text' (short optional label; empty string is allowed), "
+             "'hero_type' (one of archive, document, diagram, scene, quiet), "
+             "'image_kind' (one of photo, paper, doc, color), "
+             "'map_places' (array of real place names only when clearly relevant; otherwise []), "
+             "'counter' (null unless a precise numeric value is explicitly supported by the narration; "
+             "otherwise null). Do not invent historical photographs, primary documents, locations, "
+             "dates, statistics, or archival provenance. Mark imagined documents as document recreations. "
+             "Each visual must change with the paragraph's meaning. Do not return Markdown. "
+             + guidance),
+            ("user", "SECTION NARRATION PARAGRAPHS:\\n" + numbered),
         ])
         data = json.loads(reply[reply.find("{"):reply.rfind("}") + 1])
         title = " ".join(str(data.get("title") or "").split())[:100]
-        visual = " ".join(str(data.get("visual") or "").split())[:500]
-        query = " ".join(str(data.get("image_search_query") or visual).split())[:180]
-        if title and visual and query:
-            return [{"section_title": title, "visual": visual, "image_search_query": query}]
+        raw_beats = data.get("beats")
+        if not isinstance(raw_beats, list) or not raw_beats:
+            raise ValueError("visual director returned no beats")
+
+        plan = []
+        for index, paragraph in enumerate(paragraphs):
+            raw = raw_beats[index] if index < len(raw_beats) and isinstance(raw_beats[index], dict) else {}
+            visual = " ".join(str(raw.get("visual") or paragraph).split())[:500]
+            query = " ".join(str(raw.get("image_search_query") or visual).split())[:180]
+            hero = str(raw.get("hero_type") or "archive").lower()
+            if hero not in {"archive", "document", "diagram", "scene", "quiet"}:
+                hero = "archive"
+            image_kind = str(raw.get("image_kind") or "photo").lower()
+            if image_kind not in {"photo", "paper", "doc", "color"}:
+                image_kind = "photo"
+            places = raw.get("map_places") if isinstance(raw.get("map_places"), list) else []
+            plan.append({
+                "narration": paragraph,
+                "visual": visual,
+                "image_search_query": query,
+                "on_screen_text": " ".join(str(raw.get("on_screen_text") or "").split())[:80],
+                "hero_type": "quiet" if mode == "sleep" else hero,
+                "image_kind": image_kind,
+                "map_places": [str(place).strip()[:100] for place in places[:3] if str(place).strip()],
+                "counter": raw.get("counter") if isinstance(raw.get("counter"), dict) else None,
+                "section_title": title if index == 0 else None,
+                "camera": "slow drift" if mode == "sleep" else "follow narration beat",
+            })
+        return plan
     except Exception as exc:
-        log.warning("section title and image planning failed: %s", exc)
-
-    return [{
-        "section_title": " ".join(clean_text.split()[:9])[:90] or "Untitled section",
-        "visual": clean_text[:500],
-        "image_search_query": clean_text[:180],
-    }]
-
+        log.warning("multi-beat visual planning failed: %s", exc)
+        return [{
+            "narration": paragraph,
+            "visual": paragraph[:500],
+            "image_search_query": paragraph[:180],
+            "on_screen_text": "",
+            "hero_type": "quiet" if mode == "sleep" else "archive",
+            "image_kind": "photo",
+            "map_places": [],
+            "section_title": " ".join(paragraphs[0].split()[:9])[:90] if index == 0 else None,
+            "camera": "slow drift" if mode == "sleep" else "gentle push",
+        } for index, paragraph in enumerate(paragraphs)]
 
 # ── router ────────────────────────────────────────────────────────────────────
 async def router_node(state: BaseState) -> dict:
@@ -507,7 +557,7 @@ async def writer_node(state: BaseState) -> dict:
     )
     text = await ask(writer_llm, [("system", WRITER_SYSTEM), ("user", writer_prompt)])
     grounding_score, grounding_feedback = await verify_section_grounding(text, sources)
-    visual_plan = await make_visual_plan(text)
+    visual_plan = await make_visual_plan(text, state.render_mode)
 
     embedding = await embed(text)
     distance = Section.embedding.cosine_distance(embedding)
@@ -538,10 +588,11 @@ async def writer_node(state: BaseState) -> dict:
 
 # ── push ──────────────────────────────────────────────────────────────────────
 async def push_section_node(state: BaseState) -> dict:
-    """Save one editable, narrated section with one sourced image."""
+    """Persist the complete AI-directed beat plan and one reusable image per beat."""
     text = state.generator_response
     embedding = await embed(text)
-    visual_plan = state.visual_plan or await make_visual_plan(text)
+    mode = normalize_render_mode(state.render_mode)
+    visual_plan = state.visual_plan or await make_visual_plan(text, mode)
     plan = visual_plan[0] if visual_plan else {}
     section_title = (
         " ".join(str(plan.get("section_title") or "").split())[:100]
@@ -563,48 +614,100 @@ async def push_section_node(state: BaseState) -> dict:
             )
         ).scalar_one_or_none()
 
-    # Preserve custom user uploads when rewriting; re-source Commons images for the new text.
     keep_custom_image = bool(
-        previous
-        and previous.image_path
+        previous and previous.image_path
         and (previous.image_metadata or {}).get("origin") == "user"
     )
-    previous_image_path = previous.image_path if previous else None
-    image_path = previous.image_path if keep_custom_image else None
-    image_metadata = previous.image_metadata if keep_custom_image else None
-    if not image_path:
-        with tempfile.TemporaryDirectory(prefix="section-image-") as temp_dir:
-            asset = await asyncio.to_thread(
-                search_and_download,
-                image_prompt or section_title,
-                Path(temp_dir),
-                f"section-{state.current_section}",
-            )
-            if asset:
-                local = Path(asset["path"])
-                object_path = (
-                    f"{state.id}/{state.current_section}-commons-"
-                    f"{uuid.uuid4().hex[:10]}{local.suffix}"
-                )
-                await storage.upload_file(
-                    IMAGES_BUCKET,
-                    object_path,
-                    local,
-                    mimetypes.guess_type(local.name)[0] or "image/jpeg",
-                )
-                image_path = object_path
-                image_metadata = {
-                    "origin": "commons",
-                    "title": asset.get("title"),
-                    "credit": asset.get("credit"),
-                    "license": asset.get("license"),
-                    "license_url": asset.get("license_url"),
-                    "source_url": asset.get("source_url"),
-                    "query": asset.get("query") or image_prompt,
-                }
-            else:
-                image_metadata = {"origin": "none", "query": image_prompt}
+    old_image_paths = set()
+    if previous:
+        if previous.image_path:
+            old_image_paths.add(previous.image_path)
+        old_image_paths.update(
+            beat.get("image_path") for beat in (previous.visual_plan or [])
+            if beat.get("image_path")
+        )
 
+    enriched_plan = []
+    new_image_paths = set()
+    first_image_path = previous.image_path if keep_custom_image else None
+    first_image_metadata = previous.image_metadata if keep_custom_image else None
+    with tempfile.TemporaryDirectory(prefix="section-visual-beats-") as temp_dir:
+        for index, beat in enumerate(visual_plan):
+            item = dict(beat)
+            # An explicitly uploaded section image is preserved as the first beat on rewrites.
+            if index == 0 and keep_custom_image:
+                item.update({
+                    "image_path": previous.image_path,
+                    "image_origin": "user",
+                    "image_title": (previous.image_metadata or {}).get("title"),
+                })
+            else:
+                query = item.get("image_search_query") or item.get("visual") or text
+                excluded = {
+                    candidate.get("image_title") for candidate in enriched_plan
+                    if candidate.get("image_title")
+                }
+                try:
+                    asset = await asyncio.to_thread(
+                        search_and_download,
+                        query,
+                        Path(temp_dir),
+                        f"section-{state.current_section}-beat-{index + 1}",
+                        excluded,
+                    )
+                except Exception as exc:
+                    log.warning("visual asset search failed for section %s beat %s: %s",
+                                state.current_section, index + 1, exc)
+                    asset = None
+                if asset:
+                    local = Path(asset["path"])
+                    object_path = (
+                        f"{state.id}/{state.current_section}-beat-{index + 1}-"
+                        f"{uuid.uuid4().hex[:10]}{local.suffix}"
+                    )
+                    await storage.upload_file(
+                        IMAGES_BUCKET, object_path, local,
+                        mimetypes.guess_type(local.name)[0] or "image/jpeg",
+                    )
+                    new_image_paths.add(object_path)
+                    item.update({
+                        "image_path": object_path,
+                        "image_origin": "commons",
+                        "image_title": asset.get("title"),
+                        "image_credit": asset.get("credit"),
+                        "image_license": asset.get("license"),
+                        "image_license_url": asset.get("license_url"),
+                        "image_source_url": asset.get("source_url"),
+                        "image_search_query": asset.get("query") or query,
+                    })
+                else:
+                    item.update({
+                        "image_path": None,
+                        "image_origin": None,
+                    })
+            if index == 0:
+                first_image_path = item.get("image_path")
+                if item.get("image_origin") == "user":
+                    first_image_metadata = previous.image_metadata
+                elif item.get("image_origin") == "commons":
+                    first_image_metadata = {
+                        "origin": "commons",
+                        "title": item.get("image_title"),
+                        "credit": item.get("image_credit"),
+                        "license": item.get("image_license"),
+                        "license_url": item.get("image_license_url"),
+                        "source_url": item.get("image_source_url"),
+                        "query": item.get("image_search_query"),
+                    }
+                else:
+                    first_image_metadata = {
+                        "origin": "none",
+                        "query": item.get("image_search_query") or image_prompt,
+                    }
+            enriched_plan.append(item)
+
+    # A manually uploaded image is not duplicated in the beat asset set.
+    obsolete_paths = old_image_paths - new_image_paths - ({first_image_path} if first_image_path else set())
     stmt = insert(Section).values(
         state_id=state.id,
         position=state.current_section,
@@ -613,11 +716,11 @@ async def push_section_node(state: BaseState) -> dict:
         word_count=state.generated_response_word_count or len(text.split()),
         embedding=embedding,
         image_prompt=image_prompt,
-        image_path=image_path,
-        image_metadata=image_metadata,
+        image_path=first_image_path,
+        image_metadata=first_image_metadata,
         sources=state.retrieved_sources or [],
-        visual_plan=[],
-        render_mode="image",
+        visual_plan=enriched_plan,
+        render_mode=mode,
         similarity_score=state.similarity_score,
         similarity_threshold=similarity_limit(state),
         grounding_score=state.grounding_score,
@@ -636,8 +739,8 @@ async def push_section_node(state: BaseState) -> dict:
             "image_path": stmt.excluded.image_path,
             "image_metadata": stmt.excluded.image_metadata,
             "sources": stmt.excluded.sources,
-            "visual_plan": [],
-            "render_mode": "image",
+            "visual_plan": stmt.excluded.visual_plan,
+            "render_mode": stmt.excluded.render_mode,
             "similarity_score": stmt.excluded.similarity_score,
             "similarity_threshold": stmt.excluded.similarity_threshold,
             "grounding_score": stmt.excluded.grounding_score,
@@ -652,8 +755,8 @@ async def push_section_node(state: BaseState) -> dict:
         await session.execute(stmt)
         await session.commit()
 
-    if previous_image_path and previous_image_path != image_path:
-        await storage.delete_quiet(IMAGES_BUCKET, [previous_image_path])
+    if obsolete_paths:
+        await storage.delete_quiet(IMAGES_BUCKET, list(obsolete_paths))
 
     update_state = {
         "current_node": "push_section",
