@@ -30,6 +30,30 @@ IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
 
 
+def _beat_image_paths(section: Section) -> set[str]:
+    return {
+        str(beat.get("image_path"))
+        for beat in (section.visual_plan or [])
+        if beat.get("image_path")
+    }
+
+
+def _lead_beat_metadata(beat: dict) -> dict | None:
+    if not beat.get("image_path"):
+        return None
+    if beat.get("image_origin") != "commons":
+        return {"origin": "none", "query": beat.get("image_search_query")}
+    return {
+        "origin": "commons",
+        "title": beat.get("image_title"),
+        "credit": beat.get("image_credit"),
+        "license": beat.get("image_license"),
+        "license_url": beat.get("image_license_url"),
+        "source_url": beat.get("image_source_url"),
+        "query": beat.get("image_search_query"),
+    }
+
+
 @router.put("", response_model=SectionOut)
 async def set_section_image(
     script_id: uuid.UUID,
@@ -65,6 +89,7 @@ async def set_section_image(
     )
 
     old_path = None
+    old_path_referenced = False
     updated = None
     conflict = None
     async with SessionLocal() as session:
@@ -80,6 +105,7 @@ async def set_section_image(
                 conflict = (409, "the section changed during upload; refresh and try again")
             else:
                 old_path = current.image_path
+                old_path_referenced = bool(old_path and old_path in _beat_image_paths(current))
                 current.image_path = path
                 current.image_metadata = {"origin": "user", "title": file.filename or "User image"}
                 current.content_rev += 1
@@ -99,20 +125,21 @@ async def set_section_image(
     if conflict:
         await storage.delete_quiet(IMAGES_BUCKET, [path])
         raise HTTPException(*conflict)
-    if old_path:
+    if old_path and not old_path_referenced:
         await storage.delete_quiet(IMAGES_BUCKET, [old_path])
     return await section_out(updated)
 
 
 @router.delete("", response_model=SectionOut)
 async def remove_section_image(script_id: uuid.UUID, position: int):
+    """Restore the storyboard's first sourced image instead of deleting it."""
     state = await deps.script_or_404(script_id)
     deps.require_idle(state)
     section = await deps.section_or_404(script_id, position)
     if section.video_status == "processing":
         raise HTTPException(409, "wait for the current scene preview to finish before changing images")
     revision = section.content_rev
-    old_path = None
+    old_path_to_delete = None
     updated = None
     conflict = None
 
@@ -129,8 +156,14 @@ async def remove_section_image(script_id: uuid.UUID, position: int):
                 conflict = (409, "the section changed; refresh and try again")
             else:
                 old_path = current.image_path
-                current.image_path = None
-                current.image_metadata = None
+                beat_plan = current.visual_plan or []
+                first_beat = beat_plan[0] if beat_plan else {}
+                fallback_path = first_beat.get("image_path")
+                beat_paths = _beat_image_paths(current)
+                current.image_path = fallback_path
+                current.image_metadata = _lead_beat_metadata(first_beat)
+                if old_path and old_path != fallback_path and old_path not in beat_paths:
+                    old_path_to_delete = old_path
                 current.content_rev += 1
                 current.video_status = "pending"
                 current.video_error = None
@@ -145,7 +178,8 @@ async def remove_section_image(script_id: uuid.UUID, position: int):
 
     if conflict:
         raise HTTPException(*conflict)
-    await storage.delete_quiet(IMAGES_BUCKET, [old_path])
+    if old_path_to_delete:
+        await storage.delete_quiet(IMAGES_BUCKET, [old_path_to_delete])
     return await section_out(updated)
 
 
@@ -212,6 +246,7 @@ async def reroll_section_image(script_id: uuid.UUID, position: int):
             ) from exc
 
     old_path = None
+    old_path_referenced = False
     updated = None
     async with SessionLocal() as session:
         async with session.begin():
@@ -224,6 +259,7 @@ async def reroll_section_image(script_id: uuid.UUID, position: int):
                 await storage.delete_quiet(IMAGES_BUCKET, [path])
                 raise HTTPException(409, "the section changed; refresh and try again")
             old_path = current.image_path
+            old_path_referenced = bool(old_path and old_path in _beat_image_paths(current))
             current.image_path = path
             current.image_metadata = {
                 "origin": "commons",
@@ -246,6 +282,6 @@ async def reroll_section_image(script_id: uuid.UUID, position: int):
         if updated is not None:
             await session.refresh(updated)
 
-    if old_path and old_path != path:
+    if old_path and old_path != path and not old_path_referenced:
         await storage.delete_quiet(IMAGES_BUCKET, [old_path])
     return await section_out(updated)

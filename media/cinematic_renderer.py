@@ -23,6 +23,8 @@ def render_cinematic_video(
     project_title: str,
     section_position: int,
     video_type: str | None = None,
+    render_mode: str = "documentary",
+    research_sources: list[dict] | None = None,
 ) -> Path:
     """Run the full upstream skill in a short-lived worker; keep Skia out of the API."""
     output_path = Path(output_path).resolve()
@@ -40,6 +42,8 @@ def render_cinematic_video(
         "project_title": project_title,
         "section_position": int(section_position),
         "video_type": video_type,
+        "render_mode": render_mode,
+        "research_sources": research_sources,
     }
     config_path.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
     project_root = Path(__file__).resolve().parents[1]

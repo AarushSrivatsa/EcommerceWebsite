@@ -12,6 +12,7 @@ class BaseState(BaseModel):
     user_prompted_sectional_changes: dict[int, str] | None = None
     sections_completed: int | None = None
     video_type: str | None = None
+    render_mode: str = "documentary"
 
     # Writer and similarity checks
     router_prompt: str | None = None

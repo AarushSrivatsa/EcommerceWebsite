@@ -18,7 +18,23 @@ const voice = computed(() => voices.find((v) => v.id === props.project.voiceMode
 const typeLabel = computed(() =>
   props.project.videoType === 'auto' ? 'Auto format' : props.project.videoType === 'story' ? 'Story' : 'Facts',
 )
+const styleLabels: Record<Project['renderMode'], string> = {
+  image: 'Still image',
+  documentary: 'Documentary',
+  explainer: 'Explainer',
+  editorial: 'Editorial',
+  cinematic: 'Cinematic',
+  sleep: 'Sleep facts',
+}
+const renderLabel = computed(() => styleLabels[props.project.renderMode])
 const hasFinalVideo = computed(() => props.project.finalVideoStatus === 'ready' && !!props.project.finalVideoUrl)
+const videoStateLabel = computed(() => ({
+  none: 'Not rendered',
+  processing: 'Rendering',
+  ready: 'Video ready',
+  outdated: 'Needs rebuild',
+  failed: 'Render failed',
+}[props.project.finalVideoStatus]))
 </script>
 
 <template>
@@ -32,7 +48,10 @@ const hasFinalVideo = computed(() => props.project.finalVideoStatus === 'ready' 
     @keydown.space.self.prevent="emit('open')"
   >
     <div class="project-card-topline">
-      <span class="project-type-pill">{{ typeLabel }}</span>
+      <div class="project-card-tags">
+        <span class="project-type-pill">{{ typeLabel }}</span>
+        <span class="project-style-pill">{{ renderLabel }}</span>
+      </div>
       <span class="project-updated">Updated {{ formatDate(project.updatedAt) }}</span>
     </div>
 
@@ -58,11 +77,12 @@ const hasFinalVideo = computed(() => props.project.finalVideoStatus === 'ready' 
         <span><AppIcon name="mic" :size="15" />{{ voice }}</span>
         <span><AppIcon name="layers" :size="15" />{{ project.totalSections }} sections</span>
         <span><AppIcon name="clock" :size="15" />{{ project.estimatedDurationInMinutes }} min</span>
+        <span><AppIcon name="film" :size="15" />{{ videoStateLabel }}</span>
       </div>
 
       <div class="project-card-progress">
         <div class="project-card-progress-label">
-          <span>{{ project.sectionsCompleted }} of {{ project.totalSections }} sections written</span>
+          <span>{{ project.totalSections ? project.sectionsCompleted + ' of ' + project.totalSections + ' sections written' : 'Planning sections' }}</span>
           <strong>{{ percent }}%</strong>
         </div>
         <div class="progress-track">
@@ -75,7 +95,7 @@ const hasFinalVideo = computed(() => props.project.finalVideoStatus === 'ready' 
       </div>
 
       <div class="project-card-footer">
-        <span>{{ hasFinalVideo ? 'Finished video available' : project.generationStatus === 'generating' ? 'Script is being written' : 'Open to continue editing' }}</span>
+        <span>{{ hasFinalVideo ? 'Finished video available' : project.finalVideoStatus === 'failed' ? 'Video build needs attention' : project.generationStatus === 'generating' ? 'Script is being written' : 'Open to continue editing' }}</span>
         <div class="project-card-footer-actions">
           <span class="open-project-hint">Open project <AppIcon name="arrow-right" :size="14" /></span>
           <button

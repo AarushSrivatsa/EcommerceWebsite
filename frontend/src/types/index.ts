@@ -1,6 +1,7 @@
 // UI-side shapes (camelCase). Raw API shapes are mapped in projectService.ts.
 
 export type VideoType = 'auto' | 'facts' | 'story'
+export type RenderMode = 'image' | 'documentary' | 'explainer' | 'editorial' | 'cinematic' | 'sleep'
 export type GenerationStatus = 'generating' | 'ready' | 'failed'
 export type FinalVideoStatus = 'none' | 'processing' | 'ready' | 'outdated' | 'failed'
 export type SectionVideoStatus = 'pending' | 'processing' | 'ready' | 'failed'
@@ -24,6 +25,11 @@ export interface VisualBeat {
   visual: string
   onScreenText: string
   camera: string
+  heroType?: string | null
+  imageKind?: string | null
+  sectionTitle?: string | null
+  mapPlaces?: string[]
+  counter?: { value: number; prefix?: string; suffix?: string; caption?: string } | null
   imageUrl: string | null
   imageOrigin?: 'commons' | 'user' | null
   imageTitle?: string | null
@@ -52,6 +58,7 @@ export interface Section {
   imagePrompt: string | null
   imageMetadata: ImageMetadata | null
   imageUrl: string | null
+  imageIsOverride: boolean
   videoUrl: string | null
   creditsUrl: string | null
   subtitleUrl: string | null
@@ -69,6 +76,7 @@ export interface Project {
   id: string
   userPrompt: string
   videoType: VideoType
+  renderMode: RenderMode
   voiceModel: string
   wordsPerMinute: number
   similarityThreshold: number
@@ -90,6 +98,7 @@ export interface Project {
 export interface NewProjectForm {
   userPrompt: string
   videoType: VideoType
+  renderMode: Exclude<RenderMode, 'image'>
   estimatedDurationInMinutes: number
   wordsPerMinute: number
   totalSections: number | null

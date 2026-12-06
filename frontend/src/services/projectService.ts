@@ -1,5 +1,5 @@
 // The only file that knows the backend's endpoints and snake_case response shapes.
-import type { FinalVideoStatus, GenerationStatus, ImageMetadata, NewProjectForm, Project, Section, SectionVideoStatus } from '@/types'
+import type { FinalVideoStatus, GenerationStatus, ImageMetadata, NewProjectForm, Project, RenderMode, Section, SectionVideoStatus } from '@/types'
 import { api } from './api'
 
 // ---- raw backend shapes (routers/scripts.py, routers/sections.py) ----
@@ -13,6 +13,7 @@ interface ScriptDto {
   id: string
   user_prompt: string
   video_type: 'facts' | 'story' | null
+  render_mode: RenderMode
   voice_model: string | null
   words_per_minute: number
   similarity_threshold: number
@@ -44,6 +45,7 @@ interface SectionDto {
     query?: string | null
   } | null
   image_url: string | null
+  image_is_override?: boolean
   audio_url: string | null
   video_url: string | null
   credits_url: string | null
@@ -53,10 +55,15 @@ interface SectionDto {
   updated_at: string | null
   sources: { title: string; url: string; domain: string | null; excerpt: string; similarity: number }[]
   visual_plan: {
-    narration: string
-    visual: string
-    on_screen_text: string
-    camera: string
+    narration?: string
+    visual?: string
+    on_screen_text?: string
+    camera?: string
+    hero_type?: string | null
+    image_kind?: string | null
+    section_title?: string | null
+    map_places?: string[]
+    counter?: { value: number; prefix?: string; suffix?: string; caption?: string } | null
     image_url?: string | null
     image_origin?: 'commons' | 'user' | null
     image_title?: string | null
@@ -91,6 +98,7 @@ function toProject(s: ScriptDto): Project {
     id: s.id,
     userPrompt: s.user_prompt,
     videoType: s.video_type ?? 'auto',
+    renderMode: s.render_mode ?? 'image',
     voiceModel: toVoiceModel(s.voice_model),
     wordsPerMinute: s.words_per_minute,
     similarityThreshold: s.similarity_threshold,
@@ -126,6 +134,7 @@ function toSection(s: SectionDto): Section {
       query: s.image_metadata.query ?? null,
     } : null,
     imageUrl: s.image_url,
+    imageIsOverride: s.image_is_override ?? false,
     videoUrl: s.video_url,
     creditsUrl: s.credits_url ?? null,
     subtitleUrl: s.subtitle_url ?? null,
@@ -133,10 +142,15 @@ function toSection(s: SectionDto): Section {
     videoError: s.video_error,
     sources: s.sources ?? [],
     visualPlan: (s.visual_plan ?? []).map((beat) => ({
-      narration: beat.narration,
-      visual: beat.visual,
-      onScreenText: beat.on_screen_text,
-      camera: beat.camera,
+      narration: beat.narration ?? '',
+      visual: beat.visual ?? beat.image_search_query ?? '',
+      onScreenText: beat.on_screen_text ?? '',
+      camera: beat.camera ?? 'slow drift',
+      heroType: beat.hero_type ?? null,
+      imageKind: beat.image_kind ?? null,
+      sectionTitle: beat.section_title ?? null,
+      mapPlaces: beat.map_places ?? [],
+      counter: beat.counter ?? null,
       imageUrl: beat.image_url ?? null,
       imageOrigin: beat.image_origin ?? null,
       imageTitle: beat.image_title ?? null,
@@ -171,6 +185,7 @@ export async function createProject(form: NewProjectForm): Promise<Project> {
     total_sections: form.totalSections,
     voice_model: form.voiceModel,
     video_type: form.videoType === 'auto' ? null : form.videoType,
+    render_mode: form.renderMode,
     similarity_threshold: form.similarityThreshold,
   })
   return toProject(dto)

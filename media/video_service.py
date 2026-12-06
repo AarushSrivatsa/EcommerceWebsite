@@ -1,6 +1,7 @@
 """Render section videos and stitch them into a final video."""
 import asyncio
 import logging
+import re
 import shutil
 import subprocess
 import tempfile
@@ -16,6 +17,8 @@ from config import OUTPUT_DIR, IMAGES_BUCKET, AUDIOS_BUCKET, VIDEOS_BUCKET
 from database.initialization import SessionLocal
 from database.models import Section, State
 from media.voice import DEFAULT_VOICE, build_image_video, generate_voiceover
+from media.cinematic_renderer import render_cinematic_video
+from media.production_styles import normalize_render_mode
 
 log = logging.getLogger("video_service")
 _render_lock = asyncio.Lock()
@@ -41,27 +44,105 @@ def _make_section_audio(
     words_per_minute: int,
     voice_model: str | None,
     folder: Path,
+    render_mode: str = "documentary",
 ) -> tuple[Path, dict]:
     audio = folder / "section.mp3"
+    mode = normalize_render_mode(render_mode)
+    sentence_silence = 0.55 if mode == "sleep" else 0.35
+    paragraph_silence = 1.5 if mode == "sleep" else (1.05 if mode == "cinematic" else 0.9)
     result = generate_voiceover(
         text,
         audio,
         target_wpm=words_per_minute,
         voice_model=voice_model or DEFAULT_VOICE,
+        sentence_silence=sentence_silence,
+        paragraph_silence=paragraph_silence,
     )
     return audio, result
 
 
-def _stitch(files: list[Path], output: Path) -> None:
+def _concat_manifest(files: list[Path], output: Path) -> Path:
+    manifest = output.with_suffix(".concat.txt")
     lines = []
     for file in files:
-        path = file.resolve().as_posix().replace("'", "'\\''")
-        lines.append(f"file '{path}'")
-    list_file = output.with_suffix(".txt")
-    list_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        safe_path = file.resolve().as_posix().replace("'", "'\\''")
+        lines.append(f"file '{safe_path}'")
+    manifest.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return manifest
+
+
+def _stitch(files: list[Path], output: Path) -> None:
+    manifest = _concat_manifest(files, output)
     _run_ffmpeg(
-        "-f", "concat", "-safe", "0", "-i", str(list_file),
+        "-f", "concat", "-safe", "0", "-i", str(manifest),
         "-c", "copy", "-movflags", "+faststart", str(output),
+    )
+
+
+def _stitch_video_only(files: list[Path], output: Path) -> None:
+    """Join the visual streams without carrying section-local sleep ambience."""
+    manifest = _concat_manifest(files, output)
+    _run_ffmpeg(
+        "-f", "concat", "-safe", "0", "-i", str(manifest),
+        "-map", "0:v:0", "-an", "-c:v", "copy",
+        "-movflags", "+faststart", str(output),
+    )
+
+
+def _stitch_narration(files: list[Path], output: Path) -> None:
+    """Join the original clean narration files before building one final ambience bed."""
+    manifest = _concat_manifest(files, output)
+    _run_ffmpeg(
+        "-f", "concat", "-safe", "0", "-i", str(manifest),
+        "-vn", "-c:a", "aac", "-b:a", "192k",
+        "-movflags", "+faststart", str(output),
+    )
+
+
+def _probe_duration(path: Path) -> float:
+    result = subprocess.run(
+        [
+            "ffprobe", "-v", "error", "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1", str(path),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        raise RuntimeError(f"ffprobe could not read {path.name}: {result.stderr.strip()[-500:]}")
+    try:
+        duration = float(result.stdout.strip())
+    except ValueError as exc:
+        raise RuntimeError(f"ffprobe returned an invalid duration for {path.name}") from exc
+    if duration <= 0:
+        raise RuntimeError(f"{path.name} has no usable audio duration")
+    return duration
+
+
+def _render_sleep_soundtrack(narration: Path, output: Path, folder: Path) -> None:
+    """Mix one uninterrupted, very quiet ambient bed under the complete narration."""
+    from media.audio_beds import generate_sleep_ambient_bed
+
+    duration = _probe_duration(narration)
+    ambience = folder / "sleep-ambient.wav"
+    generate_sleep_ambient_bed(ambience, duration)
+    fade_in = min(4.0, max(0.5, duration * 0.08))
+    fade_out = min(8.0, max(0.5, duration * 0.12))
+    fade_out_start = max(0.0, duration - fade_out)
+    filters = (
+        f"[0:a]aformat=sample_rates=48000:channel_layouts=stereo,"
+        f"afade=t=in:st=0:d={fade_in:.3f},"
+        f"afade=t=out:st={fade_out_start:.3f}:d={fade_out}[voice];"
+        "[1:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=0.45[bed];"
+        "[bed][voice]sidechaincompress=threshold=0.012:ratio=2:attack=300:release=2200[ducked];"
+        "[voice][ducked]amix=inputs=2:duration=first:normalize=0,"
+        "alimiter=limit=0.9,loudnorm=I=-19:TP=-2:LRA=10[aout]"
+    )
+    _run_ffmpeg(
+        "-i", str(narration), "-i", str(ambience),
+        "-filter_complex", filters,
+        "-map", "[aout]", "-c:a", "aac", "-b:a", "192k",
+        "-movflags", "+faststart", str(output),
     )
 
 
@@ -109,18 +190,61 @@ async def render_section_video(section_id: uuid.UUID) -> None:
         uploaded_subtitle_path = None
         uncommitted_asset_paths: list[str] = []
         try:
-            if not section.image_path:
-                raise RuntimeError(
-                    "This section has no image yet. Reroll the image or upload your own before rendering."
+            mode = normalize_render_mode(section.render_mode or state.render_mode)
+            single_image = None
+            if mode == "image":
+                if not section.image_path:
+                    raise RuntimeError(
+                        "This legacy still-image section has no image. Reroll the image or upload your own."
+                    )
+                single_image = await storage.download_to(
+                    IMAGES_BUCKET,
+                    section.image_path,
+                    folder / f"section-image{Path(section.image_path).suffix or '.jpg'}",
                 )
-            single_image = await storage.download_to(
-                IMAGES_BUCKET,
-                section.image_path,
-                folder / f"section-image{Path(section.image_path).suffix or '.jpg'}",
-            )
+
+            paragraphs = [
+                " ".join(part.split())
+                for part in re.split(r"\n\s*\n", section.text.strip())
+                if part.strip()
+            ]
+            plan = list(section.visual_plan or [])
+            image_paths: list[Path | None] = []
+            for index in range(len(paragraphs)):
+                beat = plan[index] if index < len(plan) else {}
+                # The user-facing section image is an override for the first beat.
+                # This ensures upload/reroll actions affect the actual rendered video.
+                object_path = section.image_path if index == 0 and section.image_path else beat.get("image_path")
+                if object_path:
+                    local_path = folder / f"beat-{index + 1}{Path(object_path).suffix or '.jpg'}"
+                    try:
+                        image_paths.append(await storage.download_to(IMAGES_BUCKET, object_path, local_path))
+                    except Exception as exc:
+                        log.warning("could not download beat image for section %s beat %s: %s",
+                                    section.position, index + 1, exc)
+                        image_paths.append(None)
+                else:
+                    image_paths.append(None)
+
+            # The cinematic director receives one image slot per narrated paragraph.
+            # Missing imagery is allowed: the engine falls back to an authored graphic scene.
+            if len(plan) != len(paragraphs):
+                plan = [
+                    plan[index] if index < len(plan) else {
+                        "narration": paragraph,
+                        "visual": paragraph,
+                        "image_search_query": paragraph[:180],
+                        "on_screen_text": "",
+                        "hero_type": "quiet" if mode == "sleep" else "archive",
+                        "image_kind": "photo",
+                        "map_places": [],
+                    }
+                    for index, paragraph in enumerate(paragraphs)
+                ]
+
             heading_label = "Fact" if state.video_type == "facts" else "Chapter"
             heading_text = f"{heading_label} {section.position}: {section.title or 'Untitled'}"
-            spoken_text = f"{heading_text}. {section.text}"
+            spoken_text = f"{heading_text}. {section.text}" if mode == "image" else section.text
 
             async with memory.heavy:
                 memory.report(f"narration start (section {section.position})")
@@ -130,18 +254,37 @@ async def render_section_video(section_id: uuid.UUID) -> None:
                     state.words_per_minute,
                     state.voice_model,
                     folder,
+                    mode,
                 )
                 video = folder / "section.mp4"
-                memory.report(f"still-image title-card render start (section {section.position})")
-                await asyncio.to_thread(
-                    build_image_video,
-                    single_image,
-                    audio,
-                    video,
-                    voice_timing["duration_sec"],
-                    title_label=f"{heading_label.upper()} {section.position}:",
-                    title=section.title or "Untitled",
-                )
+                if mode == "image":
+                    memory.report(f"still-image render start (section {section.position})")
+                    await asyncio.to_thread(
+                        build_image_video,
+                        single_image,
+                        audio,
+                        video,
+                        voice_timing["duration_sec"],
+                        title_label=f"{heading_label.upper()} {section.position}:",
+                        title=section.title or "Untitled",
+                    )
+                else:
+                    memory.report(f"cinematic render start ({mode}, section {section.position})")
+                    await asyncio.to_thread(
+                        render_cinematic_video,
+                        story_text=spoken_text,
+                        audio_path=audio,
+                        output_path=video,
+                        duration_sec=voice_timing["duration_sec"],
+                        paragraph_durations=voice_timing.get("paragraph_durations_sec"),
+                        visual_plan=plan,
+                        image_paths=image_paths,
+                        project_title=state.user_prompt or section.title or "Untitled film",
+                        section_position=section.position,
+                        video_type=state.video_type,
+                        render_mode=mode,
+                        research_sources=section.sources or [],
+                    )
                 memory.report(f"section render done (section {section.position})")
 
             audio_path = f"{state.id}/{section.id}-{revision}.mp3"
@@ -288,7 +431,43 @@ async def convert_into_video(script_id: uuid.UUID) -> None:
             for section in sections
         ]
         final = folder / "final.mp4"
-        await asyncio.to_thread(_stitch, files, final)
+        is_sleep_film = all(
+            normalize_render_mode(section.render_mode) == "sleep"
+            for section in sections
+        )
+        if is_sleep_film:
+            # Section previews may carry a short local ambience bed. Rebuild the final
+            # soundtrack from the clean narration assets so the finished film has one
+            # continuous bed instead of a chord restart at every fact/chapter boundary.
+            silent_video = folder / "final-video-only.mp4"
+            await asyncio.to_thread(_stitch_video_only, files, silent_video)
+            narration_files = []
+            for section in sections:
+                if not section.audio_path:
+                    raise RuntimeError(f"section {section.position} has no narration audio")
+                narration_files.append(await storage.download_to(
+                    AUDIOS_BUCKET,
+                    section.audio_path,
+                    folder / f"{section.position:04d}-narration.mp3",
+                ))
+            narration = folder / "full-narration.m4a"
+            await asyncio.to_thread(_stitch_narration, narration_files, narration)
+            soundtrack = folder / "sleep-soundtrack.m4a"
+            await asyncio.to_thread(_render_sleep_soundtrack, narration, soundtrack, folder)
+            await asyncio.to_thread(
+                _run_ffmpeg,
+                "-i", str(silent_video),
+                "-i", str(soundtrack),
+                "-map", "0:v:0",
+                "-map", "1:a:0",
+                "-c:v", "copy",
+                "-c:a", "copy",
+                "-shortest",
+                "-movflags", "+faststart",
+                str(final),
+            )
+        else:
+            await asyncio.to_thread(_stitch, files, final)
 
         path = f"{script_id}/final-{uuid.uuid4().hex[:8]}.mp4"
         await storage.upload_file(VIDEOS_BUCKET, path, final, "video/mp4")

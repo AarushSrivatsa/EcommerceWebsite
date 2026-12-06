@@ -14,6 +14,7 @@ from aiagent.nodes import similarity_limit
 from config import IMAGES_BUCKET, AUDIOS_BUCKET, VIDEOS_BUCKET
 from database.initialization import SessionLocal
 from database.models import Section, State
+from media.production_styles import normalize_render_mode, style_profile
 
 router = APIRouter(prefix="/scripts", tags=["scripts"])
 
@@ -28,6 +29,7 @@ class ScriptOut(BaseModel):
     id: uuid.UUID
     user_prompt: str
     video_type: str | None
+    render_mode: str
     voice_model: str | None
     words_per_minute: int
     similarity_threshold: float
@@ -48,6 +50,7 @@ async def script_out(state: State) -> ScriptOut:
         id=state.id,
         user_prompt=state.user_prompt,
         video_type=state.video_type,
+        render_mode=normalize_render_mode(state.render_mode),
         voice_model=state.voice_model,
         words_per_minute=state.words_per_minute,
         similarity_threshold=similarity_limit(deps.state_from_row(state)),
@@ -78,10 +81,11 @@ class ScriptCreate(BaseModel):
 
     user_prompt: str = Field(min_length=3)
     estimated_duration_in_hours: float = Field(gt=0)
-    words_per_minute: int = Field(default=150, ge=60, le=300)
+    words_per_minute: int | None = Field(default=None, ge=60, le=300)
     total_sections: int | None = Field(default=None, ge=1, le=200)
     voice_model: str = "Zoey"
     video_type: Literal["facts", "story"] | None = None
+    render_mode: Literal["documentary", "explainer", "editorial", "cinematic", "sleep"] = "sleep"
     similarity_threshold: float | None = Field(default=None, ge=0.5, le=1)
 
 
@@ -90,15 +94,16 @@ async def create_script(body: ScriptCreate):
     base = BaseState(
         user_prompt=body.user_prompt,
         estimated_duration_in_hours=body.estimated_duration_in_hours,
-        words_per_minute=body.words_per_minute,
+        words_per_minute=body.words_per_minute or int(style_profile(body.render_mode)["target_wpm"]),
         total_sections=body.total_sections,
         voice_model=body.voice_model,
         video_type=body.video_type,
+        render_mode=normalize_render_mode(body.render_mode),
         similarity_threshold=body.similarity_threshold,
         sections_completed=0,
     )
     async with SessionLocal() as session:
-        session.add(State(**base.model_dump(), render_mode="image"))
+        session.add(State(**base.model_dump()))
         await session.flush()
         await session.execute(
             update(State)

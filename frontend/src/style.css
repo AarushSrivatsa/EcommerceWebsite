@@ -998,3 +998,261 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .project-build-sticky .build-panel-actions { justify-content: stretch; }
   .project-build-sticky .build-panel-actions > button { flex: 1 1 auto; justify-content: center; }
 }
+
+
+/* Production selection and end-to-end project workflow */
+.style-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.style-choice {
+  display: flex;
+  min-width: 0;
+  min-height: 126px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 14px 15px;
+  border: 1px solid #333d50;
+  border-radius: 12px;
+  color: #dbe1ec;
+  background: linear-gradient(145deg, #1b2331, #171e2a);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+.style-choice:hover {
+  border-color: #655b88;
+  background: #202638;
+  transform: translateY(-1px);
+}
+.style-choice:focus-visible {
+  outline: 2px solid #9c8bd5;
+  outline-offset: 3px;
+}
+.style-choice-selected {
+  border-color: #8974cf;
+  background: linear-gradient(145deg, #2a2840, #22263a);
+  box-shadow: inset 0 0 0 1px rgb(164 143 226 / 0.22), 0 5px 18px rgb(0 0 0 / 0.12);
+}
+.style-choice-heading { display: grid; gap: 4px; }
+.style-choice-heading strong { color: #eef0f7; font-size: 12px; font-weight: 760; letter-spacing: -0.01em; }
+.style-choice-heading small { color: #ab9fd0; font-size: 9px; line-height: 1.45; }
+.style-choice-description { color: #aeb8c9; font-size: 10px; line-height: 1.6; }
+.style-choice-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  margin-top: auto;
+  color: #c6b8f4;
+  font-size: 9px;
+  font-weight: 750;
+}
+.create-aside .summary-details { gap: 13px; }
+.create-aside .summary-details strong { max-width: 58%; font-size: 11px; }
+
+/* A compact, persistent workflow map on the project workspace */
+.render-style-pill {
+  display: inline-flex;
+  min-height: 25px;
+  align-items: center;
+  padding: 0 9px;
+  border: 1px solid #49405f;
+  border-radius: 999px;
+  color: #c4b5f1;
+  background: #29243b;
+  font-size: 9px;
+  font-weight: 760;
+  white-space: nowrap;
+}
+.project-journey {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.project-journey li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 14px;
+  border: 1px solid #2c3546;
+  border-radius: 11px;
+  background: #171e2a;
+}
+.project-journey li > span {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #3c4658;
+  border-radius: 9px;
+  color: #9ea9bd;
+  background: #222b3a;
+  font-size: 9px;
+  font-weight: 800;
+}
+.project-journey li strong { display: block; color: #dce2ed; font-size: 11px; font-weight: 760; }
+.project-journey li small { display: block; overflow: hidden; margin-top: 3px; color: #929eb2; font-size: 9px; line-height: 1.4; text-overflow: ellipsis; }
+.project-journey .journey-step-done { border-color: #355446; background: #192a27; }
+.project-journey .journey-step-done > span { border-color: #416a54; color: #9ad4b4; background: #233a30; }
+.project-journey .journey-step-active { border-color: #43536e; background: #202a3a; }
+.project-journey .journey-step-active > span { border-color: #526b8c; color: #b5c8e4; background: #2c3a50; }
+.project-journey .journey-step-error { border-color: #69404b; background: #30232c; }
+.project-journey .journey-step-error > span { border-color: #784754; color: #ecaab2; background: #412b35; }
+.workflow-progress { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.workflow-progress-track { height: 5px; flex: 1; overflow: hidden; border-radius: 99px; background: #344052; }
+.workflow-progress-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #9a86df, #68b8a3); transition: width 220ms ease; }
+.workflow-progress small { min-width: 78px; color: #bdc7d6; font-size: 9px; text-align: right; }
+
+/* The storyboard makes the AI's visual plan reviewable instead of hiding it. */
+.section-storyboard {
+  margin-top: 15px;
+  overflow: hidden;
+  border: 1px solid #303a4c;
+  border-radius: 11px;
+  background: #151c28;
+}
+.section-storyboard > summary {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 13px;
+  color: #c8cfe0;
+  font-size: 10px;
+  font-weight: 760;
+  cursor: pointer;
+  list-style-position: inside;
+}
+.section-storyboard[open] > summary { border-bottom: 1px solid #303a4c; }
+.storyboard-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+}
+.storyboard-beat {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #303a4c;
+  border-radius: 10px;
+  background: #1a2230;
+}
+.storyboard-beat > img, .storyboard-placeholder {
+  display: grid;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: #111925;
+}
+.storyboard-placeholder { place-content: center; justify-items: center; gap: 6px; color: #77869d; }
+.storyboard-placeholder span { font-size: 9px; }
+.storyboard-beat-copy { display: grid; gap: 7px; padding: 11px; }
+.storyboard-beat-copy > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.storyboard-beat-copy > div span { color: #b7a9e8; font-size: 8px; font-weight: 800; letter-spacing: .12em; }
+.storyboard-beat-copy > div small { padding: 3px 6px; border-radius: 20px; color: #aab6c8; background: #293447; font-size: 8px; text-transform: capitalize; }
+.storyboard-beat-copy > strong { color: #e0e5ef; font-size: 10px; font-weight: 730; line-height: 1.5; }
+.storyboard-beat-copy > p { color: #aab5c7; font-size: 9px; line-height: 1.65; white-space: pre-wrap; }
+.storyboard-beat-copy > em { color: #b9ade4; font-size: 9px; font-style: normal; }
+
+/* Production style is intentionally immutable after the writing pass. */
+.settings-style-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 13px 14px;
+  border: 1px solid #35344e;
+  border-radius: 10px;
+  background: #202338;
+}
+.settings-style-summary strong { display: block; margin-top: 5px; color: #e2e5f0; font-size: 12px; font-weight: 760; }
+.settings-style-summary p { margin-top: 4px; color: #9ea8ba; font-size: 10px; line-height: 1.55; }
+.settings-style-lock {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  border: 1px solid #4c4667;
+  border-radius: 20px;
+  color: #bdb0e8;
+  background: #2b2940;
+  font-size: 8px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+/* Improve readability and touch targets across the creator flow. */
+.project-title { font-size: clamp(24px, 3vw, 34px); }
+.project-content-heading h2 { font-size: 17px; }
+.project-content-heading p { font-size: 11px; }
+.section-copy { font-size: 13px; line-height: 1.85; }
+.section-editorial-heading h3 { font-size: clamp(20px, 2.2vw, 27px); }
+.field-label { font-size: 11px; }
+.field-hint { font-size: 11px; }
+.prompt-input { font-size: 13px; }
+.range-card-heading strong { font-size: 12px; }
+.project-card-meta { font-size: 10px; }
+.youtube-upload-fields input, .youtube-upload-fields select, .youtube-upload-channel select { min-height: 44px; font-size: 12px; }
+
+@media (max-width: 900px) {
+  .storyboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .style-choice-grid { grid-template-columns: 1fr; }
+  .style-choice { min-height: auto; }
+  .project-journey { gap: 6px; }
+  .project-journey li { align-items: flex-start; gap: 7px; padding: 9px 8px; }
+  .project-journey li > span { width: 25px; height: 25px; }
+  .project-journey li strong { font-size: 10px; }
+  .project-journey li small { font-size: 8px; }
+  .storyboard-grid { grid-template-columns: 1fr; }
+  .storyboard-beat { display: grid; grid-template-columns: minmax(110px, 38%) minmax(0, 1fr); }
+  .storyboard-beat > img, .storyboard-placeholder { height: 100%; min-height: 110px; aspect-ratio: auto; }
+  .project-hero { flex-direction: column; }
+  .project-statuses { justify-content: flex-start; }
+}
+@media (max-width: 420px) {
+  .project-journey li { flex-direction: column; }
+  .project-journey li small { display: none; }
+  .settings-style-summary { align-items: flex-start; flex-direction: column; }
+}
+
+
+/* Small, informative labels used in the project library and section image controls. */
+.project-card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.project-style-pill {
+  display: inline-flex;
+  min-height: 23px;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid #394456;
+  border-radius: 20px;
+  color: #b6c3d8;
+  background: #202a3a;
+  font-size: 8px;
+  font-weight: 720;
+  white-space: nowrap;
+}
+.section-image-hint { color: #8996aa; font-size: 9px; line-height: 1.55; }
+.section-image-heading { color: #c5b5f3; }
+@media (max-width: 420px) {
+  .project-card-tags { max-width: 70%; }
+}
+
+.section-image-restore {
+  color: #b9adcf !important;
+  background: transparent !important;
+  border-color: #504963 !important;
+}
+.section-image-restore:hover {
+  color: #e0d6fb !important;
+  border-color: #8876ae !important;
+  background: #242236 !important;
+}
