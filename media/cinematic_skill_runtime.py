@@ -189,7 +189,21 @@ def build_film(doc):
             if mode == "documentary":
                 film.add(Stamp("RECREATION", x + 750, -1040, size=142, rot=-6,
                                t_in=min(doc.duration - 0.1, start + 0.55), rgb=accent))
-        elif mode != "cinematic":
+        elif mode == "cinematic":
+            # If Commons has no suitable image, use a quiet scene card instead of
+            # leaving a blank interval in the finished film.
+            film.add(Card(
+                x, -120, 3000, 1600,
+                t_in=max(0.0, start + 0.1),
+                title=hero or f"SCENE {index + 1:02d}",
+                lines=_lines(visual, 42),
+                accent=accent,
+                title_size=175,
+                body_size=105,
+                rgb=(28, 34, 46),
+                text_rgb=(236, 232, 220),
+            ))
+        else:
             # A designed explainer/editorial card is an intentional fallback,
             # not a fake photograph or an invented archival source.
             film.add(Card(
@@ -556,8 +570,8 @@ def render_full_skill_video(
             "--music-db", "-18",
             "--sfx-db", "-30",
             "--lufs", "-19",
-            "--fade-in", "12",
-            "--fade-out", str(min(18.0, max(1.0, duration_sec * 0.35))),
+            "--fade-in", str(min(7.0, max(0.5, duration_sec * 0.15))),
+            "--fade-out", str(min(9.0, max(0.5, duration_sec * 0.18))),
             "--duck-ratio", "2",
             "--duck-threshold", "0.008",
         ])
