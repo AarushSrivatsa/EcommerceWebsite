@@ -72,8 +72,8 @@ def build_film(doc):
         film = Film(doc.duration, fps=30, look="night")
         film.auto_cues = False
         film.auto_whoosh = False
-        film.fade_in = min(9.0, max(4.0, doc.duration * 0.08))
-        film.fade_out = min(15.0, max(5.0, doc.duration * 0.12))
+        film.fade_in = 0.8
+        film.fade_out = 1.1)
         count = max(1, len(beats))
         gap = 5600.0
         for index, beat in enumerate(beats):
