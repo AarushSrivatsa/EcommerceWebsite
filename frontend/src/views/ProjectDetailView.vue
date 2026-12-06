@@ -309,7 +309,7 @@ async function removeProject() {
 
       <section v-if="tab === 'sections'" class="project-section-page">
         <div class="project-content-heading">
-          <div><h2>Script & sections</h2><p>AI-directed visual beats, narration timing and a rendered preview for each section.</p></div>
+          <div><p class="eyebrow">THE SCRIPT ROOM</p><h2>Script & storyboard</h2><p>Review the narration, check its sources and shape the visuals before building the final cut.</p></div>
           <button v-if="!writing" class="secondary-action" @click="adding = true"><AppIcon name="plus" :size="15" /> Add section</button>
         </div>
 
@@ -348,39 +348,46 @@ async function removeProject() {
               <span class="section-word-count">{{ s.wordCount }} words</span>
             </div>
 
-            <div class="section-editorial-heading">
-              <span>{{ project.videoType === 'story' ? 'CHAPTER' : 'FACT' }} {{ s.position }}:</span>
-              <h3>{{ s.title || 'Untitled section' }}</h3>
+            <div class="section-main-grid">
+              <div class="section-narrative-column">
+                <div class="section-editorial-heading">
+                  <span>{{ project.videoType === 'story' ? 'CHAPTER' : 'FACT' }} {{ s.position }}:</span>
+                  <h3>{{ s.title || 'Untitled section' }}</h3>
+                </div>
+                <p class="section-copy">{{ s.text }}</p>
+
+                <div class="section-quality-row">
+                  <span v-if="s.similarityScore !== null" :class="{ 'section-quality-warning': s.similarityThreshold !== null && s.similarityScore >= s.similarityThreshold }">
+                    Similarity <strong>{{ Math.round(s.similarityScore * 100) }}%</strong>
+                  </span>
+                  <span v-if="s.similarityThreshold !== null">Limit <strong>{{ Math.round(s.similarityThreshold * 100) }}%</strong></span>
+                  <span v-if="s.groundingScore !== null">Evidence check <strong>{{ Math.round(s.groundingScore * 100) }}%</strong></span>
+                  <span v-if="s.sources.length">Sources <strong>{{ s.sources.length }}</strong></span>
+                </div>
+
+                <details v-if="s.sources.length" class="section-sources">
+                  <summary>Research sources · {{ s.sources.length }}</summary>
+                  <a v-for="source in s.sources" :key="source.url" :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a>
+                </details>
+
+                <details v-if="s.groundingFeedback" class="grounding-notes">
+                  <summary>Evidence review notes</summary>
+                  <p>{{ s.groundingFeedback }}</p>
+                  <small>The evidence check is an AI-assisted assessment, not a statistical guarantee of factual accuracy.</small>
+                </details>
+
+                <p v-if="s.videoStatus === 'failed' && s.videoError" class="section-error">{{ s.videoError }}</p>
+              </div>
+
+              <div class="section-visual-column">
+                <SectionImage
+                  :project-id="id"
+                  :section="s"
+                  :heading-label="(project.videoType === 'story' ? 'CHAPTER ' : 'FACT ') + s.position + ':'"
+                  @changed="watchRender"
+                />
+              </div>
             </div>
-            <p class="section-copy">{{ s.text }}</p>
-
-            <div class="section-quality-row">
-              <span v-if="s.similarityScore !== null" :class="{ 'section-quality-warning': s.similarityThreshold !== null && s.similarityScore >= s.similarityThreshold }">
-                Similarity <strong>{{ Math.round(s.similarityScore * 100) }}%</strong>
-              </span>
-              <span v-if="s.similarityThreshold !== null">Limit <strong>{{ Math.round(s.similarityThreshold * 100) }}%</strong></span>
-              <span v-if="s.groundingScore !== null">Evidence check <strong>{{ Math.round(s.groundingScore * 100) }}%</strong></span>
-              <span v-if="s.sources.length">Sources <strong>{{ s.sources.length }}</strong></span>
-            </div>
-
-            <details v-if="s.sources.length" class="section-sources">
-              <summary>Research sources · {{ s.sources.length }}</summary>
-              <a v-for="source in s.sources" :key="source.url" :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a>
-            </details>
-
-            <details v-if="s.groundingFeedback" class="grounding-notes">
-              <summary>Evidence review notes</summary>
-              <p>{{ s.groundingFeedback }}</p>
-              <small>The evidence check is an AI-assisted assessment, not a statistical guarantee of factual accuracy.</small>
-            </details>
-
-            <p v-if="s.videoStatus === 'failed' && s.videoError" class="section-error">{{ s.videoError }}</p>
-            <SectionImage
-              :project-id="id"
-              :section="s"
-              :heading-label="(project.videoType === 'story' ? 'CHAPTER ' : 'FACT ') + s.position + ':'"
-              @changed="watchRender"
-            />
 
             <details v-if="s.visualPlan.length" class="section-storyboard">
               <summary>Storyboard · {{ s.visualPlan.length }} visual beats</summary>
