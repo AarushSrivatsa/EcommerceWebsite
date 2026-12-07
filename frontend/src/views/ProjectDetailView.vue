@@ -515,7 +515,7 @@ async function removeProject() {
               <p class="field-hint">This controls how similar a newly written section may be to earlier sections. It affects future writing and AI rewrites, not existing narration.</p>
             </div>
           </div>
-          <div class="settings-footer"><span>Current runtime: {{ runtime }}</span><button :disabled="!settingsChanged || busy || writing" class="primary-action" @click="saveSettings">Save settings</button></div>
+          <div class="settings-footer"><span>Current runtime: {{ runtime }}</span><button :disabled="!settingsChanged || busy || writing || videoStatus === 'processing'" class="primary-action" @click="saveSettings">Save settings</button></div>
         </div>
         <div class="danger-zone">
           <div><strong>Delete this project</strong><p>This permanently removes the project, its sections and generated files.</p></div>
