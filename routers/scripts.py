@@ -153,6 +153,8 @@ async def update_script(script_id: uuid.UUID, body: ScriptUpdate):
         if getattr(state, key) != value
     }
     render_changes = {"voice_model", "words_per_minute", "render_mode"} & changes.keys()
+    if render_changes and state.final_video_status == "processing":
+        raise HTTPException(409, "wait for the current final video build to finish before changing render settings")
 
     if changes:
         async with SessionLocal() as session:

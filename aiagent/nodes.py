@@ -81,6 +81,8 @@ Rules:
 - Output only the spoken narration, exactly as the narrator will read it aloud. No title, no heading, no labels like "Fact 3", no markdown, no emojis, no stage directions, no parentheses, no word count.
 - Hit the target length in the brief as closely as you can.
 - Write in short paragraphs separated by a blank line. Each paragraph is a natural beat, because the video pauses at every paragraph break.
+- Start immediately with the actual claim, event, or action. Never begin with a section label, chapter/fact number, the video topic repeated as an intro, or phrases such as 'In this chapter' or 'This fact'.
+- For stories, continue from the previous chapter's last event; do not recap it or restate the chapter title. For facts, state the fact directly once, then explain its context and significance without repeating the fact as a second opening sentence.
 - Cover only what the brief asks for. Do not add a second fact, do not recap earlier sections, and do not write an intro or outro unless the brief asks for one."""
 
 IMAGE_PROMPT_SYSTEM = """You get one section of a video script. Describe the single image that should be on screen while it is narrated: a concrete subject or scene, at most 25 words, no text overlays, no real people's names. Reply with the description only."""
