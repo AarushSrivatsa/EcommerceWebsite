@@ -19,6 +19,7 @@ from database.models import Section, State
 from media.voice import DEFAULT_VOICE, build_image_video, generate_voiceover
 from media.cinematic_renderer import render_cinematic_video
 from media.production_styles import normalize_render_mode
+from media.narration import clean_spoken_narration
 
 log = logging.getLogger("video_service")
 _render_lock = asyncio.Lock()
@@ -243,8 +244,9 @@ async def render_section_video(section_id: uuid.UUID) -> None:
                 ]
 
             heading_label = "Fact" if state.video_type == "facts" else "Chapter"
-            heading_text = f"{heading_label} {section.position}: {section.title or 'Untitled'}"
-            spoken_text = f"{heading_text}. {section.text}" if mode == "image" else section.text
+            # Titles and section numbers are visual metadata. Narration starts with
+            # the actual subject, including for legacy still-image projects.
+            spoken_text = clean_spoken_narration(section.text)
 
             async with memory.heavy:
                 memory.report(f"narration start (section {section.position})")

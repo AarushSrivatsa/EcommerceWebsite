@@ -136,6 +136,7 @@ class ScriptUpdate(BaseModel):
     voice_model: str | None = None
     words_per_minute: int | None = Field(default=None, ge=60, le=300)
     similarity_threshold: float | None = Field(default=None, ge=0.5, le=1)
+    render_mode: Literal["image", "documentary", "explainer", "editorial", "cinematic", "sleep"] | None = None
 
 
 @router.patch("/{script_id}", response_model=ScriptOut)
@@ -144,25 +145,30 @@ async def update_script(script_id: uuid.UUID, body: ScriptUpdate):
     requested = body.model_dump(exclude_unset=True)
     if state.generation_status == "generating" and "similarity_threshold" in requested:
         raise HTTPException(409, "the similarity limit cannot be changed while sections are being generated")
+    if state.generation_status == "generating" and "render_mode" in requested:
+        raise HTTPException(409, "the production style cannot be changed while the script is being generated")
     changes = {
         key: value
         for key, value in body.model_dump(exclude_unset=True).items()
         if getattr(state, key) != value
     }
-    render_changes = {"voice_model", "words_per_minute"} & changes.keys()
+    render_changes = {"voice_model", "words_per_minute", "render_mode"} & changes.keys()
 
     if changes:
         async with SessionLocal() as session:
             await session.execute(
                 update(State).where(State.id == script_id).values(**changes)
             )
-            # A similarity threshold affects future writing only; it does not invalidate rendered media.
+            # Voice, pace, and production style all affect rendered media. A style change
+            # updates every existing section so the next build cannot mix old and new looks.
             if render_changes:
                 section_changes = {
                     "content_rev": Section.content_rev + 1,
                     "video_status": "pending",
                     "video_error": None,
                 }
+                if "render_mode" in changes:
+                    section_changes["render_mode"] = changes["render_mode"]
                 await session.execute(
                     update(Section)
                     .where(Section.state_id == script_id)

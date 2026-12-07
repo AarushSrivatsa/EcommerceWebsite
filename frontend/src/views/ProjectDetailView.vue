@@ -16,6 +16,7 @@ import { useToast } from '@/lib/toast'
 import { usePolling } from '@/lib/usePolling'
 import { errorMessage } from '@/services/api'
 import { projectsStore } from '@/stores/projectsStore'
+import type { Project } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
@@ -190,6 +191,7 @@ async function removeVideo() {
 const voice = ref('')
 const wpm = ref(150)
 const similarity = ref(88)
+const renderMode = ref<Project['renderMode']>('documentary')
 const renderModeOptions = {
   image: { label: 'Legacy still image', description: 'One still image and a title card.' },
   documentary: { label: 'Cinematic documentary', description: 'Archival visuals, evidence-board compositions and maps.' },
@@ -212,12 +214,14 @@ watch(
     voice.value = p.voiceModel
     wpm.value = p.wordsPerMinute
     similarity.value = Math.round(p.similarityThreshold * 100)
+    renderMode.value = p.renderMode
   },
   { immediate: true },
 )
 const mediaSettingsChanged = computed(() => !!project.value && (
   voice.value !== project.value.voiceModel ||
-  wpm.value !== project.value.wordsPerMinute
+  wpm.value !== project.value.wordsPerMinute ||
+  renderMode.value !== project.value.renderMode
 ))
 const settingsChanged = computed(() => !!project.value && (
   mediaSettingsChanged.value || similarity.value !== Math.round(project.value.similarityThreshold * 100)
@@ -226,10 +230,10 @@ const settingsChanged = computed(() => !!project.value && (
 async function saveSettings() {
   const needsRerender = mediaSettingsChanged.value
   const message = needsRerender
-    ? 'Narration settings saved. All section videos are marked for re-render.'
+    ? 'Settings saved. Rebuilding every section with the selected voice, pace and production style.'
     : 'Similarity limit saved. It applies to future sections and AI rewrites.'
-  if (await run(() => projectsStore.updateSettings(id.value, voice.value, wpm.value, similarity.value / 100), message)) {
-    if (needsRerender) watchRender()
+  if (await run(() => projectsStore.updateSettings(id.value, voice.value, wpm.value, similarity.value / 100, renderMode.value), message)) {
+    if (needsRerender) await buildVideo()
   }
 }
 
@@ -480,10 +484,16 @@ async function removeProject() {
 
       <section v-else class="project-settings-page">
         <div class="settings-card">
-          <div class="project-content-heading"><div><h2>Video settings</h2><p>Fine-tune the narrator and writing checks. The production style is fixed because it also shapes the script and storyboard.</p></div></div>
-          <div class="settings-style-summary">
-            <div><span class="field-label">Production style</span><strong>{{ renderModeMeta.label }}</strong><p>{{ renderModeMeta.description }}</p></div>
-            <span class="settings-style-lock">Fixed for this script</span>
+          <div class="project-content-heading"><div><h2>Video settings</h2><p>Change the production style, narrator or pace at any time. Saving media changes automatically rebuilds all existing sections and the final video.</p></div></div>
+          <div class="settings-style-summary settings-style-editable">
+            <div class="settings-style-control">
+              <label for="project-render-mode" class="field-label">Production style</label>
+              <select id="project-render-mode" v-model="renderMode">
+                <option v-for="(option, mode) in renderModeOptions" :key="mode" :value="mode">{{ option.label }}</option>
+              </select>
+              <p>{{ renderModeOptions[renderMode].description }}</p>
+            </div>
+            <span class="settings-style-lock">Applies to all sections</span>
           </div>
           <div class="settings-fields">
             <div><label for="voice" class="field-label">Narrator voice</label>

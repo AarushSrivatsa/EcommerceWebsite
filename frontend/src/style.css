@@ -1162,7 +1162,7 @@ button, a, input, select, textarea { touch-action: manipulation; }
 .storyboard-beat-copy > p { color: #aab5c7; font-size: 9px; line-height: 1.65; white-space: pre-wrap; }
 .storyboard-beat-copy > em { color: #b9ade4; font-size: 9px; font-style: normal; }
 
-/* Production style is intentionally immutable after the writing pass. */
+/* Production style can be changed on existing projects; controls stay in the studio's dark palette. */
 .settings-style-summary {
   display: flex;
   align-items: center;
@@ -1173,6 +1173,16 @@ button, a, input, select, textarea { touch-action: manipulation; }
   border: 1px solid #35344e;
   border-radius: 10px;
   background: #202338;
+}
+.settings-style-control { min-width: 0; flex: 1; }
+.settings-style-control select {
+  display: block; width: 100%; max-width: 420px; min-height: 40px; margin-top: 8px;
+  padding: 0 11px; border: 1px solid #3a4355; border-radius: 9px;
+  color: #e7eaf2; background: #121823; font-size: 11px;
+}
+.settings-style-control p { margin-top: 7px; color: #929caf; font-size: 10px; line-height: 1.55; }
+@media (max-width: 540px) {
+  .settings-style-editable { align-items: flex-start; flex-direction: column; }
 }
 .settings-style-summary strong { display: block; margin-top: 5px; color: #e2e5f0; font-size: 12px; font-weight: 760; }
 .settings-style-summary p { margin-top: 4px; color: #9ea8ba; font-size: 10px; line-height: 1.55; }
