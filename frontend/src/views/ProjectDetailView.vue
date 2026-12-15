@@ -198,6 +198,7 @@ const renderModeOptions = {
   explainer: { label: 'Modern YouTube explainer', description: 'Diagrams, counters, visual comparisons and clear teaching scenes.' },
   motion_graphics: { label: 'Animated motion graphics', description: 'Kinetic typography, animated diagrams, counters and connected visual explanations.' },
   map_timeline: { label: 'Animated map timeline', description: 'Source-backed map routes, locations, event markers and chronology.' },
+  living_illustration: { label: 'Living illustrations', description: 'Painterly artwork, illustrated scenes and gentle camera movement.' },
   editorial: { label: 'Editorial motion graphics', description: 'Paper, documents, typography and animated annotations.' },
   cinematic: { label: 'Cinematic storytelling', description: 'Image-led scenes, deliberate camera moves and atmospheric sound.' },
   sleep: { label: 'Facts to fall asleep to', description: 'Slow narration, long pauses, serene imagery and a soft ambient bed.' },
