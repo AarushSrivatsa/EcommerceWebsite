@@ -620,6 +620,123 @@ def _overlay_video_clips(
     os.replace(overlaid, draft)
 
 
+def _overlay_png_layers(
+    draft: Path,
+    character_paths: list[Path | None] | None,
+    foreground_paths: list[Path | None] | None,
+    paragraph_durations: list[float] | None,
+    duration_sec: float,
+    working_dir: Path,
+) -> None:
+    """Composite transparent character sprites and independently moving foreground cutouts.
+
+    Background scenes are rendered first. Foregrounds drift by a few pixels; character
+    sprites enter with a short alpha fade and float subtly. These are intentionally
+    lightweight 2D layers, not skeletal rigs or automatic lip-sync.
+    """
+    characters = list(character_paths or [])
+    foregrounds = list(foreground_paths or [])
+    beat_count = max(len(characters), len(foregrounds))
+    if beat_count == 0 or not (any(characters) or any(foregrounds)):
+        return
+    characters.extend([None] * (beat_count - len(characters)))
+    foregrounds.extend([None] * (beat_count - len(foregrounds)))
+    durations = _normalise_durations(paragraph_durations, beat_count, max(0.8, duration_sec))
+
+    inputs: list[str] = ["-i", str(draft)]
+    filters = ["[0:v]setpts=PTS-STARTPTS[base0]"]
+    previous = "[base0]"
+    source_index = 1
+    cursor = 0.0
+    has_overlay = False
+
+    for beat_index, beat_duration in enumerate(durations):
+        start = cursor
+        end = cursor + beat_duration
+        cursor = end
+        # Background cutout first; the character then sits in front of it.
+        for asset_kind, asset_path in (
+            ("foreground", foregrounds[beat_index]),
+            ("character", characters[beat_index]),
+        ):
+            if asset_path is None:
+                continue
+            asset_path = Path(asset_path)
+            if not asset_path.is_file():
+                raise FileNotFoundError(f"uploaded {asset_kind} PNG is missing: {asset_path}")
+
+            inputs.extend([
+                "-loop", "1",
+                "-framerate", "30",
+                "-t", f"{beat_duration:.4f}",
+                "-i", str(asset_path),
+            ])
+            layer_label = f"{asset_kind}_{beat_index}"
+            mixed_label = f"layer_mix_{asset_kind}_{beat_index}"
+            fade_out_start = max(0.0, beat_duration - 0.45)
+            if asset_kind == "foreground":
+                transform = (
+                    "scale=1280:720:force_original_aspect_ratio=decrease,"
+                    "pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=0x00000000,"
+                )
+                x_expr = "8*sin(2*PI*t/9)"
+                y_expr = "0"
+            else:
+                transform = "scale=w='min(520,iw)':h=-1,"
+                x_expr = "W-w-64"
+                y_expr = "H-h-54+7*sin(2*PI*t/4)"
+
+            filters.append(
+                f"[{source_index}:v]{transform}"
+                "format=rgba,fps=30,"
+                "fade=t=in:st=0:d=0.35:alpha=1,"
+                f"fade=t=out:st={fade_out_start:.4f}:d=0.35:alpha=1,"
+                f"setpts=PTS-STARTPTS+{start:.4f}/TB"
+                f"[{layer_label}]"
+            )
+            filters.append(
+                f"{previous}[{layer_label}]"
+                f"overlay=x='{x_expr}':y='{y_expr}':eof_action=pass:shortest=0:"
+                f"enable='between(t,{start:.4f},{end:.4f})'"
+                f"[{mixed_label}]"
+            )
+            previous = f"[{mixed_label}]"
+            source_index += 1
+            has_overlay = True
+
+    if not has_overlay:
+        return
+
+    filters.append(f"{previous}format=yuv420p[outv]")
+    overlaid = draft.with_name(f"{draft.stem}-with-layers{draft.suffix}")
+    overlaid.unlink(missing_ok=True)
+    command = [
+        "ffmpeg", "-y", *inputs,
+        "-filter_complex", ";".join(filters),
+        "-map", "[outv]",
+        "-map", "0:a?",
+        "-c:v", "libx264",
+        "-preset", "veryfast",
+        "-crf", "18",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "copy",
+        "-movflags", "+faststart",
+        str(overlaid),
+    ]
+    result = subprocess.run(
+        command,
+        cwd=working_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode or not overlaid.is_file() or overlaid.stat().st_size < 1024:
+        details = (result.stderr or result.stdout or "ffmpeg produced no layered video").strip()
+        overlaid.unlink(missing_ok=True)
+        raise RuntimeError(f"transparent overlay compositing failed: {details[-1800:]}")
+    os.replace(overlaid, draft)
+
+
 def render_full_skill_video(
     *,
     story_text: str,
@@ -632,6 +749,8 @@ def render_full_skill_video(
     project_title: str,
     section_position: int,
     video_clip_paths: list[Path | None] | None = None,
+    character_paths: list[Path | None] | None = None,
+    foreground_paths: list[Path | None] | None = None,
     video_type: str | None = None,
     render_mode: str = "documentary",
     research_sources: list[dict] | None = None,
@@ -735,6 +854,15 @@ def render_full_skill_video(
         _overlay_video_clips(
             draft,
             video_clip_paths,
+            paragraph_durations,
+            duration_sec,
+            project,
+        )
+    if character_paths or foreground_paths:
+        _overlay_png_layers(
+            draft,
+            character_paths,
+            foreground_paths,
             paragraph_durations,
             duration_sec,
             project,
