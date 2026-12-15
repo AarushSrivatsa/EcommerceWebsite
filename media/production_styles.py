@@ -12,6 +12,7 @@ RENDER_MODES: Final[tuple[str, ...]] = (
     "explainer",
     "motion_graphics",
     "map_timeline",
+    "living_illustration",
     "editorial",
     "cinematic",
     "sleep",
@@ -87,6 +88,23 @@ STYLE_PROFILES: Final[dict[str, dict[str, object]]] = {
             "or research; leave timeline dates blank when the source does not provide them. Give each "
             "paragraph one concise event label and use routes only when the narration describes travel, "
             "movement, expansion or a geographic connection."
+        ),
+    },
+    "living_illustration": {
+        "label": "Living illustrations",
+        "description": "Painterly and illustrated scenes with gentle camera travel, picture framing and narration-led pacing.",
+        "look": "paper",
+        "target_wpm": 135,
+        "script_direction": (
+            "Write vivid but accurate narration that gives each visual beat one memorable image or "
+            "metaphor. Keep the pace measured and sensory without inventing details or presenting "
+            "artistic interpretation as documentary evidence."
+        ),
+        "visual_direction": (
+            "Prefer paintings, engravings, illustrated scientific plates, public-domain artwork and "
+            "cohesive illustrated scenes from reusable sources. Give each paragraph a distinct visual "
+            "composition. Use gentle camera travel and restrained framing; do not claim the artwork "
+            "depicts an exact historical moment unless its source supports that claim."
         ),
     },
     "editorial": {
