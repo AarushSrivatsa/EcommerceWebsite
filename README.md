@@ -1,62 +1,59 @@
-# Stillroom — AI-assisted video production studio
+# Stillroom — Agentic Video Studio
 
-Stillroom turns a topic into a researched, narrated, illustrated and assembled video. The creator makes the editorial decisions; the studio handles production.
+Stillroom turns any topic or narration brief into an editable video project. The app is Next.js + TypeScript; LangChain.js and LangGraph.js coordinate specialist agents; Three.js and Remotion create animated scenes; FFmpeg/Remotion render MP4; Postgres stores projects and jobs; Supabase Storage stores media.
 
-## Human-in-the-loop, not human-as-editor
+## Existing deployment configuration
 
-The workflow has four approvals:
-
-1. **Outline:** approve the angle and chapter plan.
-2. **Script:** review the complete narration and its source links; edit words only if needed.
-3. **Visual direction:** inspect a read-only preview of the automatically directed scenes. Approve once; there is no timeline or animation editor.
-4. **Final cut:** watch the finished film and approve the production pack.
-
-After the visual-direction approval, the application automatically sources reusable images, creates scene compositions and motion, synthesizes narration, builds an ambience bed, renders each scene, stitches the film, writes captions, creates a thumbnail and prepares upload metadata. No external editor is required.
-
-## Stack
-
-- FastAPI application and a single persisted Postgres job queue.
-- Groq agent calls for research planning, film outline, chapter writing, scene direction and publishing metadata.
-- Tavily research where configured, with a Wikipedia fallback.
-- Wikimedia Commons for reusable visual assets with attribution metadata.
-- Phonon 31M Q8 for local narration generation.
-- Pillow + FFmpeg for automatically composed scenes, gentle camera motion, audio mixing, captions and final assembly.
-- Supabase Storage for durable images, narration, scene videos, final films, captions and thumbnails.
-
-## Render free-tier design
-
-- One Uvicorn worker and one sequential job worker.
-- One scene rendered at a time; one FFmpeg encoder thread.
-- Short TTS windows (180 characters) instead of full-script audio arrays.
-- A small scratch directory under /tmp. Only small temporary scene files are held locally.
-- Rendered scene clips are uploaded immediately to storage. Final assembly streams scene objects from the existing video bucket.
-- Postgres stores jobs and stage state. If the free service restarts, processing jobs and scenes are returned to a retryable state at startup.
-- The browser polls while work is active, keeping the web service receiving requests during a long production. If the tab is closed and the free instance suspends, reopen the project and retry the interrupted stage.
-
-Free-tier CPU/RAM and execution time still limit long films. The pipeline is sequential and resumable; very long 60–120 minute videos may need multiple resumptions and should be split into separate episodes when practical.
-
-## Environment variables
-
-Keep these existing Render variables and their values:
+The app reuses the five environment variables already present on the Render service:
 
 - DATABASE_URL
 - GROQ_API_KEY
 - SUPABASE_URL
 - SUPABASE_SERVICE_KEY
-- TAVILY_API_KEY (optional; Wikipedia is the fallback)
+- TAVILY_API_KEY
 
-Optional settings have defaults in config.py. The default storage buckets are images, audios and videos.
+The code does not contain secret values. The new migration removes the previous app's known application tables and creates `video_studio_*` tables. It leaves unrelated Postgres objects and all Supabase Storage buckets/objects intact.
 
-## Data reset and storage preservation
+## Render + local PC worker
 
-The startup migration creates a dedicated studio schema and drops the former application's owned tables (states, sections, research_chunks and youtube_channels) once. This clears the old projects and rows while leaving Postgres extensions, unrelated database tables, and all Supabase buckets and objects untouched. Existing bucket names are reused; buckets are neither deleted nor recreated.
+Render Free hosts the Next.js dashboard and API. It does **not** run the media worker because Chromium/Three.js video rendering is too heavy for the free instance.
 
-## Local development
+The local app on your Windows PC runs the worker and shares the same Postgres queue and Supabase Storage. This means you can create a project from the hosted Render website and let your PC pick up the job, generate media, render the MP4 and upload the result. Keep the local app running while jobs are processing.
 
-1. Set the five environment variables above in a local .env file.
-2. Install FFmpeg and the Python dependencies.
-3. Run `pip install -r requirements.txt`.
-4. Run `uvicorn app:app --reload`.
-5. Open http://localhost:8000.
+1. Copy `.env.example` to `.env.local`.
+2. Copy the five existing secret values from the Render Dashboard (Second Account → `kukkapet king ghidorah` → Environment) into `.env.local`. Do not commit `.env.local`.
+3. Install Node.js 22 and FFmpeg. Ensure `ffmpeg` is on PATH.
+4. Run `npm install`.
+5. Run `npm run dev` and leave it running. The local worker starts automatically because `VIDEO_WORKER_ENABLED=true`.
+6. Use either the local app at http://localhost:3000 or the hosted Render URL. Both use the same project database when configured with the same credentials.
 
-The Docker image pre-downloads the Phonon Q8 model at build time to avoid a model download on the first scene render.
+To run only the hosted UI, leave the Docker worker disabled. The hosted UI can enqueue jobs, but a local worker must be online to process them.
+
+## Agents and production
+
+The first integrated production flow has a research agent, content/script agent, fact-check step, director/storyboard agent, a deterministic Three.js scene specialist, a visual generation agent, an audio/TTS agent and a revision agent. LangGraph coordinates research → script → verification → direction. The worker executes media tasks sequentially.
+
+- Tavily research is used when configured; Wikipedia is the fallback.
+- Wikimedia Commons is the default reusable visual source and attribution is stored with each scene.
+- Configure a local ComfyUI API workflow for AI-generated images. The Visual Agent submits the workflow and polls for the generated image.
+- Three.js adds procedural 3D geometry, particles, lighting and camera motion to every rendered scene; Remotion composes scene visuals, captions and optional narration into MP4.
+- Groq Orpheus TTS is supported but usage-billed. It is off by default. Set `GROQ_TTS_ENABLED=true` locally only when you want to incur the current provider charges.
+- If TTS is off, the film still renders with on-screen narration captions but no spoken voice track.
+
+## Editing
+
+Every project stores chapters, scenes, media references and a timeline separately. Use the project chat to request a revision, such as “rewrite chapter 2 and make its visuals more cinematic”. The Revision Agent targets the changed chapter; unaffected scene IDs and already-generated media are retained.
+
+## Preview and export
+
+The storyboard can be previewed in the embedded Remotion Player. After approval, the worker generates missing visuals/audio, renders the master MP4 and uploads it to the existing Supabase video bucket. The final video and SRT captions are previewable/downloadable in the project.
+
+## Remotion licensing
+
+Remotion has a license policy. The worker uses the free-license setting for eligible personal/non-commercial use. Review https://www.remotion.dev/license before using it commercially or in an organization; configure `REMOTION_LICENSE_KEY` when required.
+
+## Notes
+
+- Rendering is sequential at 1280×720, 24 FPS by default to fit the laptop.
+- ComfyUI at `127.0.0.1:8188` works for the local worker. A remote Render service cannot access your PC's localhost.
+- Generated image/video services may have their own quotas or costs. The local orchestration and editing code is open-source and has no separate license fee beyond third-party provider/model terms.

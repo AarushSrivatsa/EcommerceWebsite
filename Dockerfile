@@ -1,15 +1,28 @@
-FROM python:3.12-slim
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
-    OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
-    NUMEXPR_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false MALLOC_ARENA_MAX=2 \
-    HF_HOME=/models/huggingface PHONON_MODEL_PATH=hf://gradium/phonon-31m-en PHONON_QUANT=q8
+FROM node:22-bookworm-slim
+
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    NODE_ENV=production \
+    VIDEO_WORKER_ENABLED=false \
+    OUTPUT_DIR=/tmp/stillroom \
+    VIDEO_WIDTH=1280 \
+    VIDEO_HEIGHT=720 \
+    VIDEO_FPS=24
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg fontconfig fonts-dejavu-core libgomp1 libglib2.0-0 libstdc++6 \
+    ffmpeg chromium ca-certificates fonts-dejavu-core \
+    libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
+    libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
+    libgbm1 libasound2 libpango-1.0-0 libcairo2 \
     && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt \
-    && python -c "import ptts; ptts.TTS('hf://gradium/phonon-31m-en', lang='en', quant='q8')"
+
+COPY package.json ./
+RUN npm install --no-audit --no-fund
+
 COPY . .
-RUN mkdir -p /tmp/studio
-CMD ["sh", "-c", "uvicorn app:app --host 0.0.0.0 --port ${PORT:-10000} --workers 1"]
+RUN mkdir -p /tmp/stillroom && npm run build
+
+ENV CHROME_BIN=/usr/bin/chromium
+EXPOSE 10000
+CMD ["sh", "-c", "npm run start -- --port ${PORT:-10000}"]

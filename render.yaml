@@ -1,9 +1,9 @@
 services:
   - type: web
-    name: sleepy-studio
+    name: kukkapet-king-ghidorah
     runtime: docker
     plan: free
-    healthCheckPath: /health
+    healthCheckPath: /api/health
     envVars:
       - key: DATABASE_URL
         sync: false
@@ -15,3 +15,5 @@ services:
         sync: false
       - key: TAVILY_API_KEY
         sync: false
+      - key: VIDEO_WORKER_ENABLED
+        value: "false"

@@ -5,25 +5,14 @@ on:
   pull_request:
     branches: [main]
 jobs:
-  syntax:
+  nextjs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
-      - name: Compile Python
-        run: python -m compileall -q .
-      - name: Check browser JavaScript
-        run: node --check frontend/studio.js
-      - name: Check required production files
-        run: |
-          test -f Dockerfile
-          test -f render.yaml
-          test -f app.py
-          test -f frontend/index.html
-          test -f frontend/studio.css
-          test -f frontend/studio.js
+          node-version: 22
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build
