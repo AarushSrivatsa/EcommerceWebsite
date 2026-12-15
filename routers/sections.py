@@ -46,7 +46,7 @@ class SectionOut(BaseModel):
 
 async def section_out(section: Section) -> SectionOut:
     visual_plan = section.visual_plan or []
-    beat_urls, beat_video_urls = await asyncio.gather(
+    beat_urls, beat_video_urls, character_urls, foreground_urls = await asyncio.gather(
         asyncio.gather(*[
             storage.url(IMAGES_BUCKET, beat.get("image_path"))
             for beat in visual_plan
@@ -55,17 +55,28 @@ async def section_out(section: Section) -> SectionOut:
             storage.url(VIDEOS_BUCKET, beat.get("video_clip_path"))
             for beat in visual_plan
         ]),
+        asyncio.gather(*[
+            storage.url(IMAGES_BUCKET, beat.get("character_path"))
+            for beat in visual_plan
+        ]),
+        asyncio.gather(*[
+            storage.url(IMAGES_BUCKET, beat.get("foreground_path"))
+            for beat in visual_plan
+        ]),
     )
     visual_plan = [
         {
             **{
                 key: value for key, value in beat.items()
-                if key not in {"image_path", "video_clip_path"}
+                if key not in {"image_path", "video_clip_path", "character_path", "foreground_path"}
             },
             "image_url": image_url,
             "video_clip_url": video_url,
+            "character_url": character_url,
+            "foreground_url": foreground_url,
         }
-        for beat, image_url, video_url in zip(visual_plan, beat_urls, beat_video_urls)
+        for beat, image_url, video_url, character_url, foreground_url
+        in zip(visual_plan, beat_urls, beat_video_urls, character_urls, foreground_urls)
     ]
     image_url, audio_url, video_url, credits_url, subtitle_url = await asyncio.gather(
         storage.url(IMAGES_BUCKET, section.image_path),
@@ -263,6 +274,12 @@ async def edit_section(script_id: uuid.UUID, position: int, body: SectionUpdate)
         for beat in (existing.visual_plan or [])
         if text_changed and beat.get("video_clip_path")
     ]
+    obsolete_overlay_paths = [
+        str(beat.get(field))
+        for beat in (existing.visual_plan or [])
+        for field in ("character_path", "foreground_path")
+        if text_changed and beat.get(field)
+    ]
     if text_changed:
         embedding, visual_plan = await asyncio.gather(
             embed(text), make_visual_plan(text, existing.render_mode or state.render_mode, state.video_type)
@@ -357,6 +374,8 @@ async def edit_section(script_id: uuid.UUID, position: int, body: SectionUpdate)
         await storage.delete_quiet(IMAGES_BUCKET, obsolete_paths)
     if obsolete_clip_paths:
         await storage.delete_quiet(VIDEOS_BUCKET, obsolete_clip_paths)
+    if obsolete_overlay_paths:
+        await storage.delete_quiet(IMAGES_BUCKET, obsolete_overlay_paths)
     return await section_out(section)
 
 class RewriteIn(BaseModel):
@@ -371,6 +390,12 @@ async def rewrite_section(script_id: uuid.UUID, position: int, body: RewriteIn):
         str(beat.get("video_clip_path"))
         for beat in (section_before.visual_plan or [])
         if beat.get("video_clip_path")
+    }
+    old_overlay_paths = {
+        str(beat.get(field))
+        for beat in (section_before.visual_plan or [])
+        for field in ("character_path", "foreground_path")
+        if beat.get(field)
     }
 
     async with SessionLocal() as session:
@@ -447,6 +472,15 @@ async def rewrite_section(script_id: uuid.UUID, position: int, body: RewriteIn):
     stale_clip_paths = sorted(old_clip_paths - current_clip_paths)
     if stale_clip_paths:
         await storage.delete_quiet(VIDEOS_BUCKET, stale_clip_paths)
+    current_overlay_paths = {
+        str(beat.get(field))
+        for beat in (section.visual_plan or [])
+        for field in ("character_path", "foreground_path")
+        if beat.get(field)
+    }
+    stale_overlay_paths = sorted(old_overlay_paths - current_overlay_paths)
+    if stale_overlay_paths:
+        await storage.delete_quiet(IMAGES_BUCKET, stale_overlay_paths)
     return await section_out(section)
 
 
@@ -511,6 +545,11 @@ async def delete_section(script_id: uuid.UUID, position: int):
             beat.get("video_clip_path") for beat in (section.visual_plan or [])
             if beat.get("video_clip_path")
         ]
+        beat_overlay_paths = [
+            beat.get(field) for beat in (section.visual_plan or [])
+            for field in ("character_path", "foreground_path")
+            if beat.get(field)
+        ]
         await session.delete(section)
         await session.flush()
 
@@ -543,6 +582,6 @@ async def delete_section(script_id: uuid.UUID, position: int):
         )
         await session.commit()
 
-    await storage.delete_quiet(IMAGES_BUCKET, [image_path, *beat_image_paths])
+    await storage.delete_quiet(IMAGES_BUCKET, [image_path, *beat_image_paths, *beat_overlay_paths])
     await storage.delete_quiet(AUDIOS_BUCKET, [audio_path])
     await storage.delete_quiet(VIDEOS_BUCKET, [video_path, credits_path, subtitle_path, *beat_video_paths])
