@@ -13,6 +13,12 @@ This project already has a procedural renderer. The goal is to grow it into a hu
 | AI-generated cinematic video | **Provider-neutral clip import is available**: generate a short MP4 in an external tool, upload it to the matching storyboard beat, preview/replace/remove it, and composite it over that beat's narration interval. Clip audio is ignored; the app narration remains. | Optional provider adapters can automate generation later; retain user approval, provider cost controls and provenance. |
 | Ambient / sleep visuals | **Available** through the `sleep` style's low-arousal camera drift and ambient audio bed; imported MP4 clips can add gentle moving visuals to individual beats. | Add explicit seamless-loop validation and cross-beat ambient continuity. |
 
+## Storage and database compatibility
+
+Animation assets reuse the application's existing Supabase Storage buckets: user MP4 clips are stored in the existing videos bucket, and transparent PNG overlays are stored in the existing images bucket. No new bucket or storage setup is required.
+
+Beat asset paths and provenance are stored as optional keys inside the existing `sections.visual_plan` JSONB value. This feature adds no database columns and requires no migration. The FastAPI lifespan calls `initialize_database()` before serving traffic; that startup routine creates missing tables and synchronizes missing model columns for future schema additions.
+
 ## Build order
 
 1. **Motion graphics** — first-class style and a reusable procedural visual language.
