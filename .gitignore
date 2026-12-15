@@ -1,8 +1,6 @@
-.venv/
 __pycache__/
+*.py[cod]
 .env
-.vscode
-alembic/
-alembic.ini
+.venv/
 output/
-models/
+.DS_Store

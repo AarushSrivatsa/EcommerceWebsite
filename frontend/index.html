@@ -1,15 +1,26 @@
 <!doctype html>
-<html lang="en" class="dark">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#0e1118" />
-    <meta name="description" content="Turn ideas into scripts, scenes and finished videos." />
-    <title>Script to Video · Creator Studio</title>
-  </head>
-  <body>
-    <div id="app"></div>
-    <script type="module" src="/src/main.ts"></script>
-  </body>
-</html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#11130f"><meta name="description" content="A human-directed AI video production studio.">
+<title>Stillroom — Video Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/studio.css">
+</head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+<a class="brand" href="/" id="brand-home"><span class="brand-mark">s.</span><span><b>stillroom</b><small>THE VIDEO STUDIO</small></span></a>
+<button class="new-project-button" id="new-project"><span>＋</span> New production</button>
+<div class="sidebar-label">YOUR PRODUCTIONS</div><nav id="project-list" class="project-list"><div class="sidebar-loading">Loading your studio…</div></nav>
+<div class="sidebar-bottom"><div class="profile-orb">S</div><div><b>Creator workspace</b><small>One film at a time. Made with care.</small></div></div>
+</aside>
+<main class="main-area">
+<header class="topbar"><div class="crumbs"><span>STUDIO</span><i>/</i><b id="crumb-current">YOUR LIBRARY</b></div>
+<div class="topbar-right"><span class="engine-dot"></span><span>Production engine ready</span><span class="topbar-sep"></span><span id="local-clock">●</span></div></header>
+<section id="workspace" class="workspace" aria-live="polite"></section>
+</main></div>
+<div id="modal-root"></div><div id="toast-root" class="toast-root"></div>
+<script src="/studio.js" defer></script>
+</body></html>

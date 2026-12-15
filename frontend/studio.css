@@ -1,0 +1,123 @@
+:root {
+  color-scheme: dark;
+  --bg:#11130f; --panel:#191c17; --panel2:#20241e; --line:#30372d;
+  --muted:#949b8a; --text:#e9eadf; --cream:#d6c9aa; --gold:#c1a879;
+  --green:#9ab49a; --red:#d88d7f;
+  font-family:"DM Sans",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-size:14px}
+button,input,select,textarea{font:inherit}button{cursor:pointer}
+a{color:inherit}
+.app-shell{min-height:100vh;display:grid;grid-template-columns:260px 1fr}
+.sidebar{position:sticky;top:0;height:100vh;background:#151812;border-right:1px solid var(--line);padding:27px 19px 18px;display:flex;flex-direction:column;overflow:hidden}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none;margin:4px 4px 35px}
+.brand-mark{display:grid;place-items:center;width:38px;height:38px;border:1px solid #766a51;border-radius:50%;font-family:"Playfair Display";font-size:24px;color:var(--cream)}
+.brand b{display:block;font-family:"Playfair Display";font-size:22px;letter-spacing:-.7px;font-weight:600}.brand small{display:block;margin-top:2px;font:9px "DM Mono";letter-spacing:1.9px;color:var(--muted)}
+.new-project-button{border:1px solid #897958;background:#c9b58b;color:#24251d;border-radius:7px;padding:12px 13px;text-align:left;font-weight:700;display:flex;align-items:center;gap:10px;transition:.2s}
+.new-project-button:hover{background:#dfcca4;transform:translateY(-1px)}.new-project-button span{font-size:19px;font-weight:400}
+.sidebar-label,.eyebrow{font:10px "DM Mono";letter-spacing:1.55px;color:var(--muted)}
+.sidebar-label{margin:34px 7px 12px}
+.project-list{overflow:auto;display:flex;flex-direction:column;gap:5px}
+.sidebar-project{padding:11px 10px;border:1px solid transparent;border-radius:7px;text-align:left;background:transparent;color:#c9cbbf;min-width:0}
+.sidebar-project:hover{background:#1d211a}.sidebar-project.active{background:#24281f;border-color:#414838;color:#f2eddf}
+.sidebar-project strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600}
+.sidebar-project small{display:flex;align-items:center;gap:7px;margin-top:6px;color:var(--muted);font:9px "DM Mono";text-transform:uppercase}
+.mini-dot{width:6px;height:6px;border-radius:100%;background:var(--green)}.mini-dot.working{background:var(--gold);box-shadow:0 0 9px #c1a87988}.mini-dot.failed{background:var(--red)}
+.sidebar-loading{color:var(--muted);font-size:11px;padding:12px}
+.sidebar-bottom{margin-top:auto;border-top:1px solid var(--line);padding:17px 3px 4px;display:flex;gap:10px;align-items:center}
+.profile-orb{width:31px;height:31px;border-radius:50%;background:#333a2c;color:var(--cream);display:grid;place-items:center;font-family:"Playfair Display"}
+.sidebar-bottom b{display:block;font-size:11px;font-weight:600}.sidebar-bottom small{display:block;color:var(--muted);font-size:9px;margin-top:3px}
+.main-area{min-width:0}
+.topbar{height:63px;padding:0 42px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;background:#141711}
+.crumbs{font:10px "DM Mono";letter-spacing:1.2px;color:var(--muted)}.crumbs i{font-style:normal;margin:0 10px;color:#596052}.crumbs b{color:var(--cream);font-weight:500}
+.topbar-right{display:flex;align-items:center;gap:8px;color:var(--muted);font:10px "DM Mono"}
+.engine-dot{width:6px;height:6px;border-radius:50%;background:#8ca88c;box-shadow:0 0 9px #8ca88c66}.topbar-sep{height:15px;width:1px;background:var(--line);margin:0 7px}
+.workspace{max-width:1500px;margin:0 auto;padding:42px clamp(22px,4vw,62px) 70px}
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:30px;align-items:end;padding:22px 0 38px;border-bottom:1px solid var(--line)}
+.hero h1{font:500 clamp(35px,4.5vw,61px)/1.08 "Playfair Display";letter-spacing:-1.7px;margin:15px 0 14px;max-width:720px}
+.hero h1 em{color:var(--cream);font-weight:500}.hero p{color:#a8ad9f;max-width:590px;line-height:1.75;font-size:13px}
+.hero-art{min-height:222px;border:1px solid #4b4b3a;border-radius:8px;overflow:hidden;position:relative;background:radial-gradient(ellipse at 58% 42%,#59644d 0%,#2c382e 29%,#1d2923 58%,#141b18 100%)}
+.hero-art:before{content:"";position:absolute;inset:0;background:linear-gradient(165deg,transparent 42%,#090e0d 100%)}
+.hero-moon{position:absolute;top:30px;right:20%;width:88px;height:88px;border-radius:50%;background:#d4c8a4;box-shadow:0 0 55px #d8c7a155}
+.hero-hill{position:absolute;bottom:-58px;width:110%;height:150px;border-radius:50%;background:#1c2822;transform:rotate(-7deg);left:-5%}
+.hero-hill.two{bottom:-102px;left:18%;background:#111a17;transform:rotate(8deg)}
+.hero-art-label{position:absolute;left:20px;bottom:18px;font:9px "DM Mono";letter-spacing:1.6px;color:#d4d0bd}
+.hero-art-caption{position:absolute;right:18px;top:17px;font:9px "DM Mono";color:#ddd3b6}
+.stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin:25px 0 40px}
+.stat{padding:15px 17px;border:1px solid var(--line);border-radius:7px;background:#171a14}
+.stat small{display:block;color:var(--muted);font:9px "DM Mono";letter-spacing:1px;text-transform:uppercase}.stat strong{display:block;margin-top:7px;font:24px "Playfair Display"}
+.section-heading{display:flex;align-items:end;justify-content:space-between;margin:36px 0 15px}
+.section-heading h2{font:500 27px "Playfair Display";margin:0}.section-heading p{color:var(--muted);font-size:12px;margin:6px 0 0}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.production-card{padding:18px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.production-card .num{font:10px "DM Mono";color:var(--gold)}.production-card h3{font:500 19px "Playfair Display";margin:12px 0 7px}
+.production-card p{color:var(--muted);font-size:12px;line-height:1.7;margin:0}
+.primary,.secondary,.quiet,.danger{border-radius:6px;padding:11px 15px;font-weight:600;border:1px solid transparent;transition:.18s}
+.primary{background:#c9b58b;color:#21231b;border-color:#c9b58b}.primary:hover{background:#e0cda6}
+.secondary{background:#272d23;color:#e5e4d7;border-color:#48513f}.secondary:hover{background:#323a2b}
+.quiet{background:transparent;color:#c9cbbf;border-color:var(--line)}.quiet:hover{background:#22271f}
+.danger{background:#3a2421;color:#edb1a6;border-color:#633d36}
+.primary:disabled,.secondary:disabled{opacity:.42;cursor:not-allowed}
+.form-card,.detail-card{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:24px;margin:16px 0}
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.field{display:flex;flex-direction:column;gap:7px}.field.full{grid-column:1/-1}
+.field label{font:10px "DM Mono";text-transform:uppercase;letter-spacing:1px;color:#b9bea9}
+input,select,textarea{width:100%;background:#12150f;color:var(--text);border:1px solid #414838;border-radius:6px;padding:12px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:#b29d73;box-shadow:0 0 0 2px #b29d7318}
+textarea{resize:vertical;min-height:100px;line-height:1.7}
+.hint{font-size:11px;color:var(--muted);line-height:1.6}
+.form-footer{display:flex;justify-content:space-between;align-items:center;margin-top:20px;gap:12px}
+.style-option{display:flex;align-items:flex-start;gap:9px;padding:11px;border:1px solid var(--line);border-radius:6px;background:#171a14}
+.style-option input{width:auto;margin-top:3px;accent-color:#c9b58b}
+.style-option strong{display:block;font-size:12px}.style-option small{display:block;color:var(--muted);font-size:10px;margin-top:4px;line-height:1.4}
+.style-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.detail-header{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;margin-bottom:26px}
+.detail-header h1{font:500 clamp(28px,3.6vw,43px)/1.15 "Playfair Display";letter-spacing:-.7px;margin:10px 0}
+.detail-header p{color:var(--muted);line-height:1.6;margin:0}
+.status-pill{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border-radius:100px;border:1px solid #495340;background:#22281f;color:#cdd8bd;font:10px "DM Mono";white-space:nowrap}
+.status-pill .mini-dot{width:6px;height:6px}
+.progress-shell{padding:17px 18px;border:1px solid var(--line);background:#171a14;border-radius:8px;margin:20px 0 24px}
+.progress-top{display:flex;justify-content:space-between;gap:12px;font:10px "DM Mono";color:var(--muted)}
+.progress-track{height:4px;background:#30372d;border-radius:99px;margin-top:12px;overflow:hidden}
+.progress-fill{height:100%;background:linear-gradient(90deg,#82957b,#d5c094);border-radius:99px;transition:width .5s}
+.stage-rail{display:grid;grid-template-columns:repeat(5,1fr);margin:25px 0 30px;position:relative}
+.stage-rail:before{content:"";position:absolute;left:8%;right:8%;top:13px;height:1px;background:#40483a}
+.stage{position:relative;z-index:1;text-align:center;color:#7f8879;font:9px "DM Mono";letter-spacing:.6px;text-transform:uppercase}
+.stage-icon{display:grid;place-items:center;margin:0 auto 9px;width:27px;height:27px;border-radius:50%;background:#24291f;border:1px solid #49513e;color:#a4aa95;font-size:11px}
+.stage.done .stage-icon{background:#bbaa82;border-color:#bbaa82;color:#1d2119}.stage.active .stage-icon{background:#303a2b;border-color:#bbaa82;color:#e2d1aa;box-shadow:0 0 0 4px #c9b58b18}.stage.active{color:#d9cfb6}
+.detail-card h2{font:500 24px "Playfair Display";margin:0 0 8px}
+.detail-card .lead{font-size:12px;color:var(--muted);line-height:1.7;margin:0 0 18px}
+.outline-row{padding:14px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:35px 1fr;gap:10px}
+.outline-row .ordinal{font:11px "DM Mono";color:var(--gold);padding-top:3px}.outline-row strong{font-size:13px}.outline-row p{font-size:12px;color:var(--muted);line-height:1.65;margin:5px 0 0}
+.chapter{border:1px solid var(--line);border-radius:7px;margin:10px 0;background:#171a14;overflow:hidden}
+.chapter summary{padding:14px 16px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none}
+.chapter summary::-webkit-details-marker{display:none}.chapter summary strong{font-size:12px}.chapter summary small{font:9px "DM Mono";color:var(--muted)}
+.chapter-body{padding:0 16px 16px;border-top:1px solid var(--line)}.chapter-body p{font-size:12px;line-height:1.85;color:#d0d1c7;white-space:pre-wrap}
+.source-list{display:flex;flex-wrap:wrap;gap:7px}.source-link{border:1px solid #414838;border-radius:5px;padding:6px 8px;color:#cfc8b4;text-decoration:none;font:10px "DM Mono"}.source-link:hover{border-color:#9c8b68}
+.scene-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.scene-card{border:1px solid var(--line);border-radius:7px;overflow:hidden;background:#151811}
+.scene-card img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:#252b22}
+.scene-placeholder{aspect-ratio:16/9;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 50%,#45513d,#1b241d);font:10px "DM Mono";letter-spacing:1px;color:#d7cbaa}
+.scene-copy{padding:12px 14px}.scene-copy strong{display:block;font-size:11px}.scene-copy p{font-size:11px;line-height:1.6;color:var(--muted);margin:6px 0 0}
+.review-callout{border:1px solid #5c5946;background:#22251c;padding:16px 18px;border-radius:7px;display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:18px}
+.review-callout strong{display:block;font-size:12px}.review-callout p{font-size:11px;color:var(--muted);line-height:1.5;margin:5px 0 0}
+.video-player{width:100%;background:#070907;border-radius:7px;max-height:68vh}
+.final-grid{display:grid;grid-template-columns:1fr 270px;gap:15px}
+.preview-image{width:100%;border:1px solid var(--line);border-radius:6px;display:block}
+.asset-card{border:1px solid var(--line);border-radius:7px;padding:13px;background:#151811;margin-bottom:10px}
+.asset-card strong{font-size:11px}.asset-card small{color:var(--muted);display:block;font-size:10px;margin:5px 0 9px;line-height:1.5}
+.publish-box{white-space:pre-wrap;word-break:break-word;background:#12150f;border:1px solid var(--line);border-radius:6px;padding:13px;font-size:11px;line-height:1.7;color:#d3d3c8;max-height:220px;overflow:auto}
+.empty-state{padding:55px 24px;text-align:center;border:1px dashed #424a3b;border-radius:8px;color:var(--muted)}
+.empty-state h2{font:500 25px "Playfair Display";color:var(--text);margin:0 0 8px}.empty-state p{font-size:12px;line-height:1.7;max-width:480px;margin:0 auto 17px}
+.error-box{background:#382622;border:1px solid #76493f;color:#f0c1b7;padding:14px;border-radius:6px;margin:16px 0;font-size:12px;line-height:1.6}
+.loading-line{color:var(--muted);font:10px "DM Mono";letter-spacing:1px;animation:pulse 1.5s infinite}
+@keyframes pulse{50%{opacity:.4}}
+.toast-root{position:fixed;right:22px;bottom:22px;z-index:30;display:grid;gap:8px}
+.toast{padding:12px 16px;border-radius:7px;border:1px solid #48543e;background:#242c20;color:#e4ead8;box-shadow:0 12px 40px #0008;font-size:12px;max-width:380px}
+.toast.error{border-color:#74493f;background:#382622;color:#f1c3b9}
+.modal-backdrop{position:fixed;inset:0;z-index:20;background:#000a;display:grid;place-items:center;padding:20px}
+.modal{width:min(520px,100%);background:#1a1e17;border:1px solid #4a5140;border-radius:9px;padding:23px;box-shadow:0 30px 100px #0009}
+.modal h2{font:500 24px "Playfair Display";margin:0 0 9px}.modal p{color:var(--muted);font-size:12px;line-height:1.6}
+@media(max-width:980px){.app-shell{grid-template-columns:215px 1fr}.topbar{padding:0 22px}.hero{grid-template-columns:1fr}.hero-art{min-height:175px}.cards{grid-template-columns:1fr 1fr}.final-grid{grid-template-columns:1fr 220px}}
+@media(max-width:700px){.app-shell{display:block}.sidebar{position:relative;height:auto;padding:12px 14px;border-right:0;border-bottom:1px solid var(--line)}.brand{margin:0 0 12px}.brand-mark{width:31px;height:31px;font-size:20px}.brand b{font-size:18px}.new-project-button{position:absolute;right:14px;top:13px;padding:9px 11px;font-size:11px}.sidebar-label,.project-list,.sidebar-bottom{display:none}.topbar{height:46px;padding:0 16px}.topbar-right{font-size:9px}.workspace{padding:25px 16px 55px}.hero{padding-top:3px}.hero h1{font-size:39px}.stats-row{gap:7px}.stat{padding:11px}.stat strong{font-size:20px}.stat small{font-size:8px}.cards,.form-grid,.style-grid,.scene-grid,.final-grid{grid-template-columns:1fr}.detail-header{display:block}.detail-header .status-pill{margin-top:12px}.stage{font-size:7px}.stage-rail:before{left:7%;right:7%}.review-callout{display:block}.review-callout button{margin-top:12px;width:100%}.form-footer{align-items:stretch;flex-direction:column}.topbar-right .topbar-sep,.topbar-right #local-clock{display:none}}
