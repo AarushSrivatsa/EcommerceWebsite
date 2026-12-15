@@ -11,6 +11,7 @@ RENDER_MODES: Final[tuple[str, ...]] = (
     "documentary",
     "explainer",
     "motion_graphics",
+    "map_timeline",
     "editorial",
     "cinematic",
     "sleep",
@@ -69,6 +70,23 @@ STYLE_PROFILES: Final[dict[str, dict[str, object]]] = {
             "animated sequences, comparisons, timelines, counters only when explicitly supported, "
             "kinetic typography, and lines that connect related ideas. Keep text short and make the "
             "graphics teach the point rather than decorate it."
+        ),
+    },
+    "map_timeline": {
+        "label": "Animated map timeline",
+        "description": "Source-backed map routes, event markers, dates and a chronological visual journey.",
+        "look": "wall",
+        "target_wpm": 145,
+        "script_direction": (
+            "Write a clear chronological or geographic documentary. Keep the order of events precise, "
+            "explain why each location matters, and distinguish known dates from approximate periods. "
+            "Do not invent a sequence merely to fill a timeline."
+        ),
+        "visual_direction": (
+            "Build a map-led sequence. Use only real place names and dates supported by the narration "
+            "or research; leave timeline dates blank when the source does not provide them. Give each "
+            "paragraph one concise event label and use routes only when the narration describes travel, "
+            "movement, expansion or a geographic connection."
         ),
     },
     "editorial": {
