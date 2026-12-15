@@ -112,6 +112,7 @@ def build_film(doc):
         "explainer": (77, 178, 211),
         "motion_graphics": (111, 203, 224),
         "map_timeline": (224, 176, 88),
+        "living_illustration": (194, 157, 118),
         "editorial": (174, 75, 57),
         "cinematic": (211, 190, 153),
     }.get(mode, (184, 56, 43))
@@ -171,16 +172,16 @@ def build_film(doc):
         image_kind = beat.get("image_kind", "photo")
 
         if photo_key:
-            print_width = 3500 if mode == "cinematic" else (2700 if mode in {"explainer", "motion_graphics", "map_timeline"} else 2380)
+            print_width = 3500 if mode in {"cinematic", "living_illustration"} else (2700 if mode in {"explainer", "motion_graphics", "map_timeline"} else 2380)
             print_item = film.add(Print(
                 photo_key, x, -350, print_width,
-                rot=0.0 if mode == "cinematic" else (-0.45 if index % 2 else 0.35),
+                rot=0.0 if mode in {"cinematic", "living_illustration"} else (-0.45 if index % 2 else 0.35),
                 t_in=max(0.0, start + 0.08),
                 t_out=end + 0.65 if end < doc.duration - 0.8 else None,
-                label=None if mode == "cinematic" else _short(beat.get("photo_label") or hero, 24),
-                pin=mode != "cinematic",
+                label=None if mode in {"cinematic", "living_illustration"} else _short(beat.get("photo_label") or hero, 24),
+                pin=mode not in {"cinematic", "living_illustration"},
                 paper=(image_kind == "paper" or (mode == "editorial" and image_kind == "doc")),
-                sfx=mode not in {"cinematic"},
+                sfx=mode not in {"cinematic", "living_illustration"},
             ))
             if mode == "documentary" and kind == "archive":
                 film.add(Stamp("SOURCE", x + 780, -1120, size=160, rot=-7,
@@ -200,7 +201,7 @@ def build_film(doc):
             if mode == "documentary":
                 film.add(Stamp("RECREATION", x + 750, -1040, size=142, rot=-6,
                                t_in=min(doc.duration - 0.1, start + 0.55), rgb=accent))
-        elif mode == "cinematic":
+        elif mode in {"cinematic", "living_illustration"}:
             # If Commons has no suitable image, use a quiet scene card instead of
             # leaving a blank interval in the finished film.
             film.add(Card(
@@ -298,12 +299,12 @@ def build_film(doc):
                 label_side="right", size=0.82, label_size=76,
             ))
 
-        if mode == "cinematic":
-            # Fewer, slower camera moves. The image is the hero, not a dashboard.
-            film.shot(max(0.0, start), x - 120, 80, 0.30, rot=0.0,
+        if mode in {"cinematic", "living_illustration"}:
+            # Fewer, slower camera moves. The illustration remains the visual hero.
+            film.shot(max(0.0, start), x - 120, 80, 0.30 if mode == "cinematic" else 0.34, rot=0.0,
                       radius=4600, strength=0.10)
             focus_t = min(max(start + 0.8, start + (end - start) * 0.72), max(start + 0.8, end - 0.2))
-            film.shot(min(doc.duration, focus_t), x + 100, 0, 0.43, rot=0.0,
+            film.shot(min(doc.duration, focus_t), x + 100, 0, 0.43 if mode == "cinematic" else 0.40, rot=0.0,
                       radius=4200, strength=0.12)
         else:
             focus_t = min(max(start + 0.25, hit_time + 0.18), max(start + 0.25, end - 0.15))
