@@ -10,7 +10,7 @@ def test_every_production_mode_has_a_distinct_look():
     expected = {
         "documentary": "wall",
         "explainer": "blueprint",
-        "motion_graphics": "blueprint",
+        "motion_graphics": "slate",
         "editorial": "paper",
         "cinematic": "charcoal",
         "sleep": "night",
