@@ -113,6 +113,16 @@ export const projectsStore = {
     await this.refreshProject(id)
   },
 
+  async setBeatOverlay(id: string, position: number, beatIndex: number, kind: service.BeatOverlayKind, file: File) {
+    setSection(id, await service.setBeatOverlay(id, position, beatIndex, kind, file))
+    await this.refreshProject(id)
+  },
+
+  async removeBeatOverlay(id: string, position: number, beatIndex: number, kind: service.BeatOverlayKind) {
+    setSection(id, await service.removeBeatOverlay(id, position, beatIndex, kind))
+    await this.refreshProject(id)
+  },
+
   async removeSectionImage(id: string, position: number) {
     setSection(id, await service.removeSectionImage(id, position))
     await this.refreshProject(id)
