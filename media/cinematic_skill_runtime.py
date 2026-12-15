@@ -110,6 +110,7 @@ def build_film(doc):
     accent = {
         "documentary": (184, 56, 43),
         "explainer": (77, 178, 211),
+        "motion_graphics": (111, 203, 224),
         "editorial": (174, 75, 57),
         "cinematic": (211, 190, 153),
     }.get(mode, (184, 56, 43))
@@ -119,7 +120,7 @@ def build_film(doc):
     gap = 4200.0 if mode != "cinematic" else 5200.0
     xs = [(index - (count - 1) / 2) * gap for index in range(count)]
     map_obj = None
-    map_names = DATA.get("map_places", []) if mode in {"documentary", "explainer"} else []
+    map_names = DATA.get("map_places", []) if mode in {"documentary", "explainer", "motion_graphics"} else []
     if map_names:
         try:
             map_obj = film.add(GeoMap(doc.map("world"), 6200, origin=(0, 0), look="explainer"))
@@ -160,7 +161,7 @@ def build_film(doc):
         image_kind = beat.get("image_kind", "photo")
 
         if photo_key:
-            print_width = 3500 if mode == "cinematic" else (2700 if mode == "explainer" else 2380)
+            print_width = 3500 if mode == "cinematic" else (2700 if mode in {"explainer", "motion_graphics"} else 2380)
             print_item = film.add(Print(
                 photo_key, x, -350, print_width,
                 rot=0.0 if mode == "cinematic" else (-0.45 if index % 2 else 0.35),
@@ -220,7 +221,7 @@ def build_film(doc):
 
         # Documentary and explainer videos use compact evidence/teaching captions.
         # Editorial uses a paper-like caption. Cinematic deliberately stays image-led.
-        if mode in {"documentary", "explainer", "editorial"}:
+        if mode in {"documentary", "explainer", "motion_graphics", "editorial"}:
             card_y = 1440
             film.add(Card(
                 x + 160, card_y, 2800, 850,
@@ -233,12 +234,12 @@ def build_film(doc):
                 rgb=(247, 244, 235) if mode == "editorial" else (245, 240, 230),
                 text_rgb=(34, 31, 28),
             ))
-        if photo_key and mode in {"documentary", "explainer"}:
+        if photo_key and mode in {"documentary", "explainer", "motion_graphics"}:
             film.add(StringLine((x + 160, 650), (x + 160, 1010),
                                 t_in=min(doc.duration - 0.04, start + 0.38), dur=0.6, sag=0.0, width=11))
 
         typed = _short(beat.get("on_screen_text"), 32).upper()
-        if typed and mode in {"documentary", "explainer", "editorial"}:
+        if typed and mode in {"documentary", "explainer", "motion_graphics", "editorial"}:
             film.add(BigText(typed, x, -1570, 230, min(doc.duration - 0.05, start + 0.25),
                              rgb=ink, shadow=False, grunge=False, type_on=0.42))
         focus_word = beat.get("focus_word") or ""
@@ -250,13 +251,13 @@ def build_film(doc):
         except Exception:
             hit_time = start + (end - start) * 0.68
 
-        if mode in {"documentary", "explainer", "editorial"}:
+        if mode in {"documentary", "explainer", "motion_graphics", "editorial"}:
             film.add(PenMark("underline", x, 1700, 1600, 35,
                              t_in=min(doc.duration - 0.03, hit_time),
                              dur=0.55, width=19, rgb=accent))
 
         counter = beat.get("counter")
-        if mode == "explainer" and isinstance(counter, dict) and isinstance(counter.get("value"), (int, float)):
+        if mode in {"explainer", "motion_graphics"} and isinstance(counter, dict) and isinstance(counter.get("value"), (int, float)):
             film.add(Counter(
                 x + 1120, 2280, 330, int(counter["value"]),
                 min(doc.duration - 0.05, hit_time), dur=0.95,
@@ -266,7 +267,7 @@ def build_film(doc):
                 rgb=accent,
             ))
 
-        if previous_anchor is not None and mode in {"documentary", "explainer"}:
+        if previous_anchor is not None and mode in {"documentary", "explainer", "motion_graphics"}:
             film.add(StringLine(previous_anchor, (x - 1120, -350),
                                 t_in=max(0.0, start - 0.18), dur=0.9, sag=0.08, width=10))
         previous_anchor = (x - 1120, -350)
