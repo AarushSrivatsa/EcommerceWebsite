@@ -14,7 +14,7 @@ from database.initialization import engine, initialize_database
 import deps
 import memory
 from aiagent.final_graph import build_graph
-from routers import beat_videos, final_video, images, scripts, sections, youtube
+from routers import beat_overlays, beat_videos, final_video, images, scripts, sections, youtube
 
 
 @asynccontextmanager
@@ -66,6 +66,7 @@ app.include_router(scripts.router)
 app.include_router(sections.router)
 app.include_router(images.router)
 app.include_router(beat_videos.router)
+app.include_router(beat_overlays.router)
 app.include_router(final_video.router)
 app.include_router(youtube.router)
 
