@@ -45,6 +45,10 @@ def initialize_database():
             Base.metadata.create_all(bind=conn)
 
 def enqueue(session, project_id: str, kind: str):
+    # Persist pending parent rows before inserting a job with a project_id FK.
+    # This matters when enqueue() is called in the same transaction that creates
+    # a project: without this flush, PostgreSQL can receive the job INSERT first.
+    session.flush()
     session.add(Job(id=str(uuid.uuid4()), project_id=project_id, kind=kind, status="queued"))
     project = session.get(Project, project_id)
     if project:
