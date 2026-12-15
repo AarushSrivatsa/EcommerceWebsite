@@ -682,7 +682,7 @@ def _overlay_png_layers(
                 x_expr = "8*sin(2*PI*t/9)"
                 y_expr = "0"
             else:
-                transform = "scale=w='min(520,iw)':h=-1,"
+                transform = "scale=520:620:force_original_aspect_ratio=decrease,"
                 x_expr = "W-w-64"
                 y_expr = "H-h-54+7*sin(2*PI*t/4)"
 
