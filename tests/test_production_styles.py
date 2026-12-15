@@ -52,6 +52,51 @@ def test_paragraph_durations_are_normalised_without_changing_total():
     assert sum(durations) == 30.0
 
 
+
+def test_map_timeline_preserves_explicit_event_dates(tmp_path: Path):
+    audio = tmp_path / "input.mp3"
+    audio.write_bytes(b"test audio placeholder")
+    project = tmp_path / "project"
+    project.mkdir()
+    paragraph = "In 1969, the first crewed Moon landing changed how people viewed spaceflight."
+    plan = [{
+        "narration": paragraph,
+        "visual": "Apollo-era lunar surface illustration",
+        "image_search_query": "Apollo 11 moon landing",
+        "hero_type": "scene",
+        "image_kind": "photo",
+        "map_places": [],
+        "timeline_date": "1969",
+        "timeline_label": "First crewed Moon landing",
+    }]
+
+    _write_project(
+        project=project,
+        story_text=paragraph,
+        audio_path=audio,
+        duration_sec=12.0,
+        paragraph_durations=[12.0],
+        visual_plan=plan,
+        image_paths=[None],
+        project_title="A Journey to the Moon",
+        video_type="facts",
+        render_mode="map_timeline",
+    )
+
+    scene = json.loads((project / "scene_data.json").read_text(encoding="utf-8"))
+    beat = scene["beats"][0]
+    assert scene["render_mode"] == "map_timeline"
+    assert beat["timeline_date"] == "1969"
+    assert beat["timeline_label"] == "First crewed Moon landing"
+
+
+def test_living_illustration_uses_illustration_profile_and_camera_moves():
+    assert "paper" in style_instructions("living_illustration").lower() or _choose_look(
+        "anything", "story", "living_illustration"
+    ) == "paper"
+    assert 'mode in {"cinematic", "living_illustration"}' in SCENE_SOURCE
+
+
 def test_sleep_project_writes_one_beat_per_narration_paragraph(tmp_path: Path):
     audio = tmp_path / "input.mp3"
     audio.write_bytes(b"test audio placeholder")
