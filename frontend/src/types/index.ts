@@ -36,6 +36,10 @@ export interface VisualBeat {
   imageOrigin?: 'commons' | 'user' | null
   videoClipUrl?: string | null
   videoClipOrigin?: 'user_upload' | null
+  characterUrl?: string | null
+  characterOrigin?: 'user_upload' | null
+  foregroundUrl?: string | null
+  foregroundOrigin?: 'user_upload' | null
   imageTitle?: string | null
   imageCredit?: string | null
   imageLicense?: string | null
