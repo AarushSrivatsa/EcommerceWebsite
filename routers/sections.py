@@ -366,7 +366,12 @@ class RewriteIn(BaseModel):
 @router.post("/{position}/rewrite", response_model=SectionOut)
 async def rewrite_section(script_id: uuid.UUID, position: int, body: RewriteIn):
     state = await deps.script_or_404(script_id)
-    await deps.section_or_404(script_id, position)
+    section_before = await deps.section_or_404(script_id, position)
+    old_clip_paths = {
+        str(beat.get("video_clip_path"))
+        for beat in (section_before.visual_plan or [])
+        if beat.get("video_clip_path")
+    }
 
     async with SessionLocal() as session:
         count = await session.scalar(
@@ -434,6 +439,14 @@ async def rewrite_section(script_id: uuid.UUID, position: int, body: RewriteIn):
 
     if section is None:
         raise HTTPException(404, f"section {position} not found")
+    current_clip_paths = {
+        str(beat.get("video_clip_path"))
+        for beat in (section.visual_plan or [])
+        if beat.get("video_clip_path")
+    }
+    stale_clip_paths = sorted(old_clip_paths - current_clip_paths)
+    if stale_clip_paths:
+        await storage.delete_quiet(VIDEOS_BUCKET, stale_clip_paths)
     return await section_out(section)
 
 
