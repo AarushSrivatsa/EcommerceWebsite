@@ -5,12 +5,12 @@
 The active FastAPI workflow has two rendering paths:
 
 1. The legacy `image` mode calls `media.voice.build_image_video()` to make a still-image video.
-2. Every production style (`documentary`, `explainer`, `motion_graphics`, `editorial`, `cinematic`, and `sleep`) calls `media.cinematic_renderer.render_cinematic_video()`.
+2. Every production style (`documentary`, `explainer`, `motion_graphics`, `map_timeline`, `living_illustration`, `editorial`, `cinematic`, and `sleep`) calls `media.cinematic_renderer.render_cinematic_video()`.
 3. The cinematic worker prepares a short-lived project under `media/cinematic_skill_runtime.py`, writes narration timing and one visual beat per paragraph, then invokes the vendored Skia renderer.
 4. The renderer composites procedural scene elements (cards, labels, counters, map pins, routes, camera moves, and image treatments) at 30 fps, mixes narration with effects/ambience, and creates subtitle and credit sidecars.
 5. `media.video_service.convert_into_video()` concatenates the rendered sections into the final video.
 
-The scene renderer is procedural animation, not a text-to-video model. It animates images and vector elements with a camera, timed reveals, movement and sound design. AI-generated video clips from an external service are not yet generated or composited by the application.
+The scene renderer is procedural animation, not a text-to-video model. It animates images and vector elements with a camera, timed reveals, movement and sound design. Optional reviewed MP4 clips can be attached to individual storyboard beats; the renderer overlays each clip for that beat's narration interval and retains the app's original mixed audio. Clip generation itself remains external/provider-neutral.
 
 ## Available production styles
 
@@ -19,6 +19,7 @@ The scene renderer is procedural animation, not a text-to-video model. It animat
 - `motion_graphics` — kinetic typography, linked diagrams, animated labels, supported counters and visual sequences.
 - `map_timeline` — source-backed locations, animated map pins/routes and event markers aligned to narration.
 - `living_illustration` — reusable paintings/engravings and illustrated scenes with restrained camera travel; this is not frame-by-frame character or object animation.
+- Storyboard beat video — optional user-uploaded MP4 overrides for a single narration beat; clips are looped/trimmed to the beat duration, cropped to 16:9, and their audio is ignored.
 - `editorial` — paper-like layouts, document recreations, typography and annotations.
 - `cinematic` — image-led scenes with slower camera movement and restrained overlays.
 - `sleep` — low-arousal imagery, slow drift, reduced sound cues and an ambient bed.
