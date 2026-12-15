@@ -1,7 +1,12 @@
 """Production profile and cinematic project-contract tests."""
 import json
+import shutil
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
+from PIL import Image, ImageDraw
 
 from media.cinematic_skill_runtime import (
     SCENE_SOURCE,
@@ -128,6 +133,107 @@ def test_transparent_character_and_foreground_layers_move_independently(tmp_path
     assert graph.index("foreground_0") < graph.index("character_0")
     assert "0:a?" in command
     assert draft.read_bytes() == b"x" * 2048
+
+
+
+
+def _run_test_ffmpeg(*args: str) -> None:
+    result = subprocess.run(
+        ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr[-2000:]
+
+
+def _make_test_base_video(path: Path) -> None:
+    _run_test_ffmpeg(
+        "-f", "lavfi", "-i", "color=c=blue:s=1280x720:r=30:d=2",
+        "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=2",
+        "-shortest",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "96k",
+        str(path),
+    )
+
+
+def _sample_rgb(path: Path, timestamp: float, x: int, y: int) -> tuple[int, int, int]:
+    result = subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-i", str(path), "-ss", str(timestamp),
+            "-frames:v", "1", "-vf", f"crop=1:1:{x}:{y}",
+            "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1",
+        ],
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr.decode(errors="replace")[-1000:]
+    assert len(result.stdout) == 3
+    return tuple(result.stdout)
+
+
+def _assert_audio_stream(path: Path) -> None:
+    result = subprocess.run(
+        [
+            "ffprobe", "-v", "error", "-select_streams", "a:0",
+            "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "audio"
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="FFmpeg is not installed")
+def test_real_mp4_clip_compositing_preserves_audio_and_beat_timing(tmp_path: Path):
+    base = tmp_path / "base.mp4"
+    clip = tmp_path / "clip.mp4"
+    _make_test_base_video(base)
+    _run_test_ffmpeg(
+        "-f", "lavfi", "-i", "color=c=red:s=320x180:r=30:d=0.5",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", str(clip),
+    )
+
+    _overlay_video_clips(base, [None, clip, None], [0.5, 1.0, 0.5], 2.0, tmp_path)
+
+    before = _sample_rgb(base, 0.25, 640, 360)
+    during = _sample_rgb(base, 1.0, 640, 360)
+    after = _sample_rgb(base, 1.75, 640, 360)
+    assert before[2] > before[0] * 1.5
+    assert during[0] > during[2] * 1.5
+    assert after[2] > after[0] * 1.5
+    _assert_audio_stream(base)
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="FFmpeg is not installed")
+def test_real_transparent_png_layers_composite_over_video(tmp_path: Path):
+    base = tmp_path / "base.mp4"
+    character = tmp_path / "character.png"
+    foreground = tmp_path / "foreground.png"
+    _make_test_base_video(base)
+
+    sprite = Image.new("RGBA", (160, 160), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(sprite)
+    draw.ellipse((20, 20, 140, 140), fill=(255, 0, 0, 255))
+    sprite.save(character)
+
+    landscape = Image.new("RGBA", (1280, 720), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(landscape)
+    draw.rectangle((300, 300, 450, 450), fill=(0, 255, 0, 255))
+    landscape.save(foreground)
+
+    _overlay_png_layers(base, [character], [foreground], [2.0], 2.0, tmp_path)
+
+    green_pixel = _sample_rgb(base, 0.9, 350, 350)
+    red_pixel = _sample_rgb(base, 0.9, 1136, 586)
+    untouched_pixel = _sample_rgb(base, 0.9, 100, 100)
+    assert green_pixel[1] > green_pixel[0] * 1.5
+    assert red_pixel[0] > red_pixel[1] * 1.5
+    assert untouched_pixel[2] > untouched_pixel[0] * 1.5
+    _assert_audio_stream(base)
 
 
 
