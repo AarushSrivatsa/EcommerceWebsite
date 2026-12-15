@@ -57,7 +57,7 @@ STYLE_PROFILES: Final[dict[str, dict[str, object]]] = {
     "motion_graphics": {
         "label": "Animated motion graphics",
         "description": "Kinetic typography, animated diagrams, counters, timelines, and connected visual explanations.",
-        "look": "blueprint",
+        "look": "slate",
         "target_wpm": 150,
         "script_direction": (
             "Write a clear, energetic but unhurried visual explainer. Build one idea at a time, "
