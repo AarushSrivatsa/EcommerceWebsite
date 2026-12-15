@@ -1,8 +1,15 @@
 """Production profile and cinematic project-contract tests."""
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
-from media.cinematic_skill_runtime import SCENE_SOURCE, _choose_look, _normalise_durations, _write_project
+from media.cinematic_skill_runtime import (
+    SCENE_SOURCE,
+    _choose_look,
+    _normalise_durations,
+    _overlay_video_clips,
+    _write_project,
+)
 from media.production_styles import RENDER_MODES, normalize_render_mode, style_instructions
 
 
@@ -50,6 +57,39 @@ def test_paragraph_durations_are_normalised_without_changing_total():
     durations = _normalise_durations([2.0, 3.0, 5.0], 3, 30.0)
     assert durations == [6.0, 9.0, 15.0]
     assert sum(durations) == 30.0
+
+
+
+
+def test_reviewed_beat_clip_overlays_only_its_narration_interval(tmp_path: Path, monkeypatch):
+    draft = tmp_path / "section.mp4"
+    clip = tmp_path / "generated-clip.mp4"
+    draft.write_bytes(b"base-video")
+    clip.write_bytes(b"uploaded-clip")
+    captured = {}
+
+    def fake_ffmpeg(command, **kwargs):
+        captured["command"] = command
+        Path(command[-1]).write_bytes(b"video-with-reviewed-clip")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr("media.cinematic_skill_runtime.subprocess.run", fake_ffmpeg)
+    _overlay_video_clips(
+        draft,
+        [None, clip],
+        [4.0, 6.0],
+        10.0,
+        tmp_path,
+    )
+
+    command = captured["command"]
+    graph = command[command.index("-filter_complex") + 1]
+    assert "trim=duration=6.0000" in graph
+    assert "setpts=PTS-STARTPTS+4.0000/TB" in graph
+    assert "enable='between(t,4.0000,10.0000)'" in graph
+    assert "-map" in command
+    assert "0:a?" in command
+    assert draft.read_bytes() == b"video-with-reviewed-clip"
 
 
 
