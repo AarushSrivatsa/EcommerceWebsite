@@ -11,6 +11,7 @@ def test_every_production_mode_has_a_distinct_look():
         "documentary": "wall",
         "explainer": "blueprint",
         "motion_graphics": "slate",
+        "map_timeline": "wall",
         "editorial": "paper",
         "cinematic": "charcoal",
         "sleep": "night",
@@ -24,6 +25,7 @@ def test_generated_scene_program_is_valid_python():
     assert 'mode == "sleep"' in SCENE_SOURCE
     assert 'mode == "cinematic"' in SCENE_SOURCE
     assert 'motion_graphics' in SCENE_SOURCE
+    assert 'mode == "map_timeline"' in SCENE_SOURCE
 
 
 def test_unknown_mode_falls_back_safely():
@@ -37,6 +39,7 @@ def test_style_instructions_are_applied_to_the_requested_voice():
     assert "narrative" in style_instructions("sleep", "story").lower()
     assert "diagram" in style_instructions("explainer").lower()
     assert "kinetic typography" in style_instructions("motion_graphics").lower()
+    assert "real place names" in style_instructions("map_timeline").lower()
     assert "document recreations" in style_instructions("editorial").lower()
 
 
