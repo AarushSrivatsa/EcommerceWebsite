@@ -7,8 +7,13 @@ import subprocess
 import tempfile
 from io import BytesIO
 from pathlib import Path
+import uuid
 
 from PIL import Image
+from sqlalchemy import select, update
+
+from database.initialization import SessionLocal
+from database.models import Section, State
 
 MAX_VIDEO_BYTES = 50 * 1024 * 1024
 MAX_VIDEO_SECONDS = 60.0
@@ -75,10 +80,73 @@ def validate_transparent_png(data: bytes) -> None:
             if width < 1 or height < 1 or width * height > MAX_PNG_PIXELS:
                 raise ValueError("PNG dimensions must not exceed 16 megapixels")
             image.load()
-            alpha_min, _ = image.convert("RGBA").getchannel("A").getextrema()
+            alpha_min, alpha_max = image.convert("RGBA").getchannel("A").getextrema()
             if alpha_min == 255:
                 raise ValueError("the PNG background is fully opaque; export it with transparency")
+            if alpha_max == 0:
+                raise ValueError("the PNG is fully transparent and contains no visible artwork")
     except ValueError:
         raise
     except Exception as exc:
         raise ValueError("the uploaded file is not a valid PNG image") from exc
+
+async def mutate_beat_asset(
+    *,
+    script_id: uuid.UUID,
+    section_id: uuid.UUID,
+    revision: int,
+    beat_index: int,
+    fields: tuple[str, str, str],
+    values: dict[str, str] | None,
+) -> tuple[Section | None, str | None, tuple[int, str] | None]:
+    """Atomically set/remove one beat asset and invalidate the rendered section."""
+    path_field, origin_field, filename_field = fields
+    updated = None
+    old_path = None
+    conflict = None
+
+    async with SessionLocal() as session:
+        async with session.begin():
+            current = (
+                await session.execute(
+                    select(Section).where(Section.id == section_id).with_for_update()
+                )
+            ).scalar_one_or_none()
+
+            if current is None:
+                conflict = (404, "section not found")
+            elif current.content_rev != revision:
+                conflict = (409, "the section changed; refresh and try again")
+            elif current.video_status == "processing":
+                conflict = (409, "the scene started rendering; try again when it finishes")
+            else:
+                plan = [dict(beat) for beat in (current.visual_plan or [])]
+                if beat_index >= len(plan):
+                    conflict = (404, f"storyboard beat {beat_index + 1} not found")
+                else:
+                    old_path = plan[beat_index].get(path_field)
+                    if values is None:
+                        for field in fields:
+                            plan[beat_index].pop(field, None)
+                    else:
+                        plan[beat_index].update(values)
+
+                    current.visual_plan = plan
+                    current.content_rev += 1
+                    current.video_status = "pending"
+                    current.video_error = None
+                    await session.execute(
+                        update(State)
+                        .where(
+                            State.id == script_id,
+                            State.final_video_status == "ready",
+                        )
+                        .values(final_video_status="outdated")
+                    )
+                    updated = current
+
+        if updated is not None:
+            await session.refresh(updated)
+
+    return updated, old_path, conflict
+
