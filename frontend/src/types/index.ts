@@ -29,6 +29,8 @@ export interface VisualBeat {
   imageKind?: string | null
   sectionTitle?: string | null
   mapPlaces?: string[]
+  timelineDate?: string | null
+  timelineLabel?: string | null
   counter?: { value: number; prefix?: string; suffix?: string; caption?: string } | null
   imageUrl: string | null
   imageOrigin?: 'commons' | 'user' | null
