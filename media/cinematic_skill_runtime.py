@@ -102,8 +102,8 @@ def build_film(doc):
         return film
 
     film = Film(doc.duration, fps=30, look=look)
-    film.auto_cues = mode != "cinematic"
-    film.auto_whoosh = mode not in {"cinematic", "editorial"}
+    film.auto_cues = mode not in {"cinematic", "living_illustration"}
+    film.auto_whoosh = mode not in {"cinematic", "editorial", "living_illustration"}
     film.fade_in = 1.15 if mode == "cinematic" else 0.75
     film.fade_out = min(3.0, max(1.0, doc.duration * 0.07))
 
