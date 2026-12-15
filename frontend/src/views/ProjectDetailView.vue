@@ -196,6 +196,7 @@ const renderModeOptions = {
   image: { label: 'Legacy still image', description: 'One still image and a title card.' },
   documentary: { label: 'Cinematic documentary', description: 'Archival visuals, evidence-board compositions and maps.' },
   explainer: { label: 'Modern YouTube explainer', description: 'Diagrams, counters, visual comparisons and clear teaching scenes.' },
+  motion_graphics: { label: 'Animated motion graphics', description: 'Kinetic typography, animated diagrams, counters and connected visual explanations.' },
   editorial: { label: 'Editorial motion graphics', description: 'Paper, documents, typography and animated annotations.' },
   cinematic: { label: 'Cinematic storytelling', description: 'Image-led scenes, deliberate camera moves and atmospheric sound.' },
   sleep: { label: 'Facts to fall asleep to', description: 'Slow narration, long pauses, serene imagery and a soft ambient bed.' },
