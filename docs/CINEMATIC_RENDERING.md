@@ -18,6 +18,7 @@ The scene renderer is procedural animation, not a text-to-video model. It animat
 - `explainer` — diagrams, comparisons, counters and teaching cards.
 - `motion_graphics` — kinetic typography, linked diagrams, animated labels, supported counters and visual sequences.
 - `map_timeline` — source-backed locations, animated map pins/routes and event markers aligned to narration.
+- `living_illustration` — reusable paintings/engravings and illustrated scenes with restrained camera travel; this is not frame-by-frame character or object animation.
 - `editorial` — paper-like layouts, document recreations, typography and annotations.
 - `cinematic` — image-led scenes with slower camera movement and restrained overlays.
 - `sleep` — low-arousal imagery, slow drift, reduced sound cues and an ambient bed.
