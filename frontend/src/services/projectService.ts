@@ -70,6 +70,10 @@ interface SectionDto {
     image_origin?: 'commons' | 'user' | null
     video_clip_url?: string | null
     video_clip_origin?: 'user_upload' | null
+    character_url?: string | null
+    character_origin?: 'user_upload' | null
+    foreground_url?: string | null
+    foreground_origin?: 'user_upload' | null
     image_title?: string | null
     image_credit?: string | null
     image_license?: string | null
@@ -161,6 +165,10 @@ function toSection(s: SectionDto): Section {
       imageOrigin: beat.image_origin ?? null,
       videoClipUrl: beat.video_clip_url ?? null,
       videoClipOrigin: beat.video_clip_origin ?? null,
+      characterUrl: beat.character_url ?? null,
+      characterOrigin: beat.character_origin ?? null,
+      foregroundUrl: beat.foreground_url ?? null,
+      foregroundOrigin: beat.foreground_origin ?? null,
       imageTitle: beat.image_title ?? null,
       imageCredit: beat.image_credit ?? null,
       imageLicense: beat.image_license ?? null,
@@ -236,6 +244,18 @@ export async function addSection(id: string, text: string, position?: number): P
 
 export async function rewriteSection(id: string, position: number, instruction: string): Promise<Section> {
   return toSection(await api.post<SectionDto>(`/scripts/${id}/sections/${position}/rewrite`, { instruction }))
+}
+
+export type BeatOverlayKind = 'character' | 'foreground'
+
+export async function setBeatOverlay(id: string, position: number, beatIndex: number, kind: BeatOverlayKind, file: File): Promise<Section> {
+  const form = new FormData()
+  form.append('file', file)
+  return toSection(await api.put<SectionDto>(`/scripts/${id}/sections/${position}/beats/${beatIndex}/assets/${kind}`, form))
+}
+
+export async function removeBeatOverlay(id: string, position: number, beatIndex: number, kind: BeatOverlayKind): Promise<Section> {
+  return toSection(await api.delete<SectionDto>(`/scripts/${id}/sections/${position}/beats/${beatIndex}/assets/${kind}`))
 }
 
 export async function setBeatVideoClip(id: string, position: number, beatIndex: number, file: File): Promise<Section> {
