@@ -70,7 +70,7 @@ def test_reviewed_beat_clip_overlays_only_its_narration_interval(tmp_path: Path,
 
     def fake_ffmpeg(command, **kwargs):
         captured["command"] = command
-        Path(command[-1]).write_bytes(b"video-with-reviewed-clip")
+        Path(command[-1]).write_bytes(b"x" * 2048)
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     monkeypatch.setattr("media.cinematic_skill_runtime.subprocess.run", fake_ffmpeg)
