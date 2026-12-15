@@ -10,7 +10,7 @@ This project already has a procedural renderer. The goal is to grow it into a hu
 | Animated maps and timelines | **Available** as the `map_timeline` production style, alongside existing map support in documentary/explainer scenes. It uses source-backed place names, animated pins/routes and narration-aligned event markers. Dates are shown only when explicitly supported. | Add route chapters and stronger source/date validation. |
 | Animated illustrations / parallax | **Living illustrations is available** for reusable paintings, engravings and illustrated scenes, with restrained camera travel. True multi-plane parallax still needs separate foreground/background layers. | Add a layered-image upload workflow and depth-aware movement; keep a reduced-motion option. |
 | Character-led 2D scenes | Not yet a dedicated animation system. A character image can be used as an ordinary visual asset, but there is no rig, lip-sync or character-consistency system. | Add a reusable character sheet and limited pose/face library before attempting automated rigging. |
-| AI-generated cinematic video | Not generated natively. The current renderer is a procedural animation engine, not a text-to-video provider. | Add optional provider adapters and a human-approved short-clip import/compositing workflow. This will require provider credentials, cost controls and clip provenance. |
+| AI-generated cinematic video | **Provider-neutral clip import is available**: generate a short MP4 in an external tool, upload it to the matching storyboard beat, preview/replace/remove it, and composite it over that beat's narration interval. Clip audio is ignored; the app narration remains. | Optional provider adapters can automate generation later; retain user approval, provider cost controls and provenance. |
 | Ambient / sleep visuals | The `sleep` style already has low-arousal camera drift, fewer cues and an ambient audio bed. | Add optional seamless ambient loops and scene continuity checks. |
 
 ## Build order
@@ -19,7 +19,7 @@ This project already has a procedural renderer. The goal is to grow it into a hu
 2. **Maps and timelines** — strengthen the existing geographic primitives and add event chronology.
 3. **Illustration and parallax** — layered image composition with controlled camera depth.
 4. **Character scenes** — reusable character assets and limited repeatable actions.
-5. **Generated video clips** — optional provider integration or reviewed clip uploads, with attribution and cost tracking.
+5. **Generated video clips** — reviewed clip imports are available; optional provider integration can automate generation later.
 6. **Ambient loops** — extend the sleep renderer with seamless, non-distracting motion.
 
 ## Human-in-the-loop gates
