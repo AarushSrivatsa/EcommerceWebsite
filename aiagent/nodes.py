@@ -340,7 +340,7 @@ async def make_visual_plan(text: str, render_mode: str | None = None, video_type
              "'map_places' (array of real place names only when clearly relevant; otherwise []), "
              "'counter' (null unless a precise numeric value is explicitly supported by the narration; "
              "otherwise null), " +
-             "'timeline_date' (an exact date or year explicitly supported by the narration; empty if none), " +
+             "'timeline_date' (an exact date, year or period explicitly stated in the narration; empty if none), " +
              "'timeline_label' (a concise event or phase label; empty if no chronology). " +
              "Do not invent historical photographs, primary documents, locations, "
              "dates, statistics, or archival provenance. Mark imagined documents as document recreations. "
