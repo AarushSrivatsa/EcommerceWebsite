@@ -197,6 +197,7 @@ const renderModeOptions = {
   documentary: { label: 'Cinematic documentary', description: 'Archival visuals, evidence-board compositions and maps.' },
   explainer: { label: 'Modern YouTube explainer', description: 'Diagrams, counters, visual comparisons and clear teaching scenes.' },
   motion_graphics: { label: 'Animated motion graphics', description: 'Kinetic typography, animated diagrams, counters and connected visual explanations.' },
+  map_timeline: { label: 'Animated map timeline', description: 'Source-backed map routes, locations, event markers and chronology.' },
   editorial: { label: 'Editorial motion graphics', description: 'Paper, documents, typography and animated annotations.' },
   cinematic: { label: 'Cinematic storytelling', description: 'Image-led scenes, deliberate camera moves and atmospheric sound.' },
   sleep: { label: 'Facts to fall asleep to', description: 'Slow narration, long pauses, serene imagery and a soft ambient bed.' },
