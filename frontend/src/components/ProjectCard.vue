@@ -31,7 +31,7 @@ const styleIcons: Record<Project['renderMode'], IconName> = {
   image: 'image',
   documentary: 'book',
   explainer: 'layers',
-  motion_graphics: 'activity',
+  motion_graphics: 'layers',
   editorial: 'pencil',
   cinematic: 'film',
   sleep: 'clock',
