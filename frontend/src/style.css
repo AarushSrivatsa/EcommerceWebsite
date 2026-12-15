@@ -2465,3 +2465,20 @@ body, .studio-shell, .studio-main { color: #e3e6ef; background: #0e1118; }
   .studio-mobile-nav a { color: #9aa5b8; }
   .studio-mobile-nav a.active { color: #d7ccff; background: #29243a; }
 }
+
+/* Keep remaining dashboard action buttons aligned with the dark theme. */
+.studio-shell .hero-create-action {
+  border-color: rgb(190 176 255 / .3);
+  color: #f1edff;
+  background: linear-gradient(110deg, #594a99, #735fba);
+  box-shadow: 0 8px 18px rgb(0 0 0 / .28);
+}
+.studio-shell .hero-create-action:hover {
+  color: #fff;
+  background: linear-gradient(110deg, #6855aa, #806bc7);
+  box-shadow: 0 12px 22px rgb(0 0 0 / .34);
+}
+.studio-shell .project-card-delete:hover {
+  color: #f3a8b0;
+  background: rgb(187 74 91 / .16);
+}
