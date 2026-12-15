@@ -1,38 +1,43 @@
 # Video rendering workflows
 
-## Current application workflow
+## Active application workflow
 
-The active FastAPI video-generation routes currently use a still-image renderer:
+The active FastAPI workflow has two rendering paths:
 
-1. Image-generation and image-reroll paths use `media.cinematic_assets.search_and_download()` to source Commons images. That module imports the upstream `fetch_commons.py` client and licence helpers.
-2. `POST /scripts/{script_id}/render_sections` calls `media.video_service.render_all_pending()`.
-3. Each section is rendered by `media.video_service.render_section_video()`, which calls `media.voice.build_image_video()` to create a titled still-image video with narration.
-4. `POST /convert_into_video/{script_id}` calls `media.video_service.convert_into_video()`, which concatenates the rendered section videos with FFmpeg.
+1. The legacy `image` mode calls `media.voice.build_image_video()` to make a still-image video.
+2. Every production style (`documentary`, `explainer`, `motion_graphics`, `editorial`, `cinematic`, and `sleep`) calls `media.cinematic_renderer.render_cinematic_video()`.
+3. The cinematic worker prepares a short-lived project under `media/cinematic_skill_runtime.py`, writes narration timing and one visual beat per paragraph, then invokes the vendored Skia renderer.
+4. The renderer composites procedural scene elements (cards, labels, counters, map pins, routes, camera moves, and image treatments) at 30 fps, mixes narration with effects/ambience, and creates subtitle and credit sidecars.
+5. `media.video_service.convert_into_video()` concatenates the rendered sections into the final video.
 
-In this active workflow, the only file under the vendored Cinematic Skill scripts directory that is imported by the app is `fetch_commons.py`, through `media.cinematic_assets`.
+The scene renderer is procedural animation, not a text-to-video model. It animates images and vector elements with a camera, timed reveals, movement and sound design. AI-generated video clips from an external service are not yet generated or composited by the application.
+
+## Available production styles
+
+- `documentary` — evidence-board compositions, archival visuals, map pins/routes and source treatment.
+- `explainer` — diagrams, comparisons, counters and teaching cards.
+- `motion_graphics` — kinetic typography, linked diagrams, animated labels, supported counters and visual sequences.
+- `editorial` — paper-like layouts, document recreations, typography and annotations.
+- `cinematic` — image-led scenes with slower camera movement and restrained overlays.
+- `sleep` — low-arousal imagery, slow drift, reduced sound cues and an ambient bed.
+
+Content structure (facts/story) is independent of production style. A user can write a factual explainer or a narrative documentary without changing the renderer.
 
 ## Separate Cinematic Skill integration
 
-The repository also contains a separate integration implementation in:
+The vendored Cinematic Skill scripts are used by the active non-legacy rendering path. The application-generated scene program lives in `media/cinematic_skill_runtime.py`; the upstream engine, asset preparation, map, soundtrack, caption and attribution scripts live under `vendor/cinematic_skill/skills/cinematic-film/scripts`.
 
-- `media/cinematic_renderer.py`
-- `media/cinematic_skill_runtime.py`
+The skill is isolated in a short-lived subprocess so Skia rendering does not share the API's model memory. The retained scripts include:
 
-That implementation can prepare a beat-based Cinematic Skill project and invoke the vendored Skia renderer, asset preparation, map, sound-effects, soundtrack, image-credit and caption scripts. However, the current API route flow has no call site for `render_cinematic_video()`; it is not the renderer currently used by the active section-generation endpoints.
-
-The following vendored scripts are retained because they are dependencies of that separate integration:
-
-- `engine.py` and `render.py` — Skia scene engine and video rendering.
+- `engine.py` and `render.py` — procedural scene engine and video rendering.
 - `get_fonts.py` and `prep_assets.py` — font and image/texture preparation.
-- `make_map.py` — map generation when a scene contains locations.
-- `build_sfx.py` and `mix_soundtrack.py` — sound-effect synthesis and audio mixing.
-- `fetch_commons.py` — image metadata/licensing and credits; also used by the active Commons image-source module.
-- `burn_captions.py` and `captions.py` — caption/SRT generation.
-
-The standalone skill installer, agent/plugin manifests, authoring helpers and shipped demo projects are omitted because neither the active API workflow nor the retained integration invokes them.
+- `make_map.py` — map assets when a scene contains locations.
+- `build_sfx.py` and `mix_soundtrack.py` — sound-effect synthesis and soundtrack mixing.
+- `fetch_commons.py` — Wikimedia Commons metadata, licence checks and credits.
+- `burn_captions.py` and `captions.py` — subtitle generation.
 
 ## Deployment notes
 
-The active section-rendering path and the separate Cinematic Skill integration both use FFmpeg. The latter also uses Skia via `skia-python`, NumPy and Pillow. The Docker image installs the application-level pinned dependencies from the root `requirements.txt`.
+Both rendering paths require FFmpeg. The procedural renderer also uses Skia via `skia-python`, NumPy and Pillow. The Docker image installs the pinned application dependencies from the root `requirements.txt`.
 
 Before exposing the API to multiple users or the public internet, add Supabase Auth JWT verification and per-user ownership checks for projects, sections and YouTube channel operations. CORS is not authentication, and the current data model does not associate projects with authenticated users.
