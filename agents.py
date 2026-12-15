@@ -152,7 +152,7 @@ def direct_scene(paragraph: str, style: str, chapter_title: str):
     }
 
 def create_publish_kit(topic: str, style: str, chapters: list):
-    titles = [chapter.title for chapter in chapters]
+    titles = [str(getattr(chapter, "title", chapter)) for chapter in chapters]
     try:
         result = ask(
             "You are a careful YouTube producer. Create metadata for an original educational/relaxing film. Avoid clickbait and false promises. Return JSON with title (max 95 chars), description (include chapter list and source note), tags (8-15), hashtags (3).",
