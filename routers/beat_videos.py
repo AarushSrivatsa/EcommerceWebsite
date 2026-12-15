@@ -11,6 +11,7 @@ from config import VIDEOS_BUCKET
 from database.initialization import SessionLocal
 from database.models import Section, State
 from routers.sections import SectionOut, section_out
+from media.production_styles import normalize_render_mode
 
 router = APIRouter(
     prefix="/scripts/{script_id}/sections/{position}/beats/{beat_index}/video",
@@ -43,6 +44,8 @@ async def set_beat_video(
     state = await deps.script_or_404(script_id)
     deps.require_idle(state)
     section = await deps.section_or_404(script_id, position)
+    if normalize_render_mode(section.render_mode or state.render_mode) == "image":
+        raise HTTPException(409, "switch this project to an animated production style before attaching video clips")
     if section.video_status == "processing":
         raise HTTPException(409, "wait for the current scene render to finish before changing clips")
 
