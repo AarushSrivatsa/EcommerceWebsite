@@ -10,6 +10,7 @@ RENDER_MODES: Final[tuple[str, ...]] = (
     "image",  # legacy still-image renderer; retained for existing projects
     "documentary",
     "explainer",
+    "motion_graphics",
     "editorial",
     "cinematic",
     "sleep",
@@ -51,6 +52,23 @@ STYLE_PROFILES: Final[dict[str, dict[str, object]]] = {
         "visual_direction": (
             "Prefer diagrams, maps, process cards, labelled objects, counters, comparisons, and "
             "simple visual metaphors. Make the visual teach the idea, not merely decorate it."
+        ),
+    },
+    "motion_graphics": {
+        "label": "Animated motion graphics",
+        "description": "Kinetic typography, animated diagrams, counters, timelines, and connected visual explanations.",
+        "look": "blueprint",
+        "target_wpm": 150,
+        "script_direction": (
+            "Write a clear, energetic but unhurried visual explainer. Build one idea at a time, "
+            "use concrete comparisons, and make each paragraph introduce a visual change. Avoid "
+            "filler, exaggerated hooks, and unsupported numbers."
+        ),
+        "visual_direction": (
+            "Treat every paragraph as a designed motion-graphics scene. Prefer labelled diagrams, "
+            "animated sequences, comparisons, timelines, counters only when explicitly supported, "
+            "kinetic typography, and lines that connect related ideas. Keep text short and make the "
+            "graphics teach the point rather than decorate it."
         ),
     },
     "editorial": {
