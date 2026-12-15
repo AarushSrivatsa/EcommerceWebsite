@@ -8,6 +8,7 @@ from media.cinematic_skill_runtime import (
     _choose_look,
     _normalise_durations,
     _overlay_video_clips,
+    _overlay_png_layers,
     _write_project,
 )
 from media.production_styles import RENDER_MODES, normalize_render_mode, style_instructions
@@ -90,6 +91,43 @@ def test_reviewed_beat_clip_overlays_only_its_narration_interval(tmp_path: Path,
     assert "-map" in command
     assert "0:a?" in command
     assert len(draft.read_bytes()) == 2048
+
+
+
+
+def test_transparent_character_and_foreground_layers_move_independently(tmp_path: Path, monkeypatch):
+    draft = tmp_path / "section.mp4"
+    character = tmp_path / "character.png"
+    foreground = tmp_path / "foreground.png"
+    draft.write_bytes(b"base-video")
+    character.write_bytes(b"character-layer")
+    foreground.write_bytes(b"foreground-layer")
+    captured = {}
+
+    def fake_ffmpeg(command, **kwargs):
+        captured["command"] = command
+        Path(command[-1]).write_bytes(b"x" * 2048)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr("media.cinematic_skill_runtime.subprocess.run", fake_ffmpeg)
+    _overlay_png_layers(
+        draft,
+        [character],
+        [foreground],
+        [8.0],
+        8.0,
+        tmp_path,
+    )
+
+    command = captured["command"]
+    graph = command[command.index("-filter_complex") + 1]
+    assert "format=rgba" in graph
+    assert "8*sin(2*PI*t/9)" in graph
+    assert "7*sin(2*PI*t/4)" in graph
+    assert "enable='between(t,0.0000,8.0000)'" in graph
+    assert graph.index("foreground_0") < graph.index("character_0")
+    assert "0:a?" in command
+    assert draft.read_bytes() == b"x" * 2048
 
 
 
