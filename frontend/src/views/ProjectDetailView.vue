@@ -120,6 +120,32 @@ async function confirmDeleteSection() {
   sectionToDelete.value = null
   if (position !== null) await run(() => projectsStore.removeSection(id.value, position))
 }
+
+async function uploadBeatVideo(event: Event, position: number, beatIndex: number) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (!file.name.toLowerCase().endsWith('.mp4')) {
+    push('Upload an MP4 video clip.', 'error', 5000)
+    return
+  }
+  if (file.size > 100 * 1024 * 1024) {
+    push('Video clips must be 100 MB or smaller.', 'error', 5000)
+    return
+  }
+  if (await run(
+    () => projectsStore.setBeatVideoClip(id.value, position, beatIndex, file),
+    `Video clip attached to beat ${beatIndex + 1}`,
+  )) watchRender()
+}
+
+async function removeBeatVideo(position: number, beatIndex: number) {
+  if (await run(
+    () => projectsStore.removeBeatVideoClip(id.value, position, beatIndex),
+    `Video clip removed from beat ${beatIndex + 1}`,
+  )) watchRender()
+}
 // ---- request changes (AI rewrite) ----
 const changeTarget = ref<number | null>(null)
 const rewriting = ref(false)
@@ -400,13 +426,39 @@ async function removeProject() {
               <summary>Storyboard · {{ s.visualPlan.length }} visual beats</summary>
               <div class="storyboard-grid">
                 <article v-for="(beat, index) in s.visualPlan" :key="index" class="storyboard-beat">
-                  <img v-if="beat.imageUrl" :src="beat.imageUrl" :alt="beat.visual || 'Storyboard image'" loading="lazy" />
+                  <video
+                    v-if="beat.videoClipUrl"
+                    :src="beat.videoClipUrl"
+                    controls
+                    playsinline
+                    preload="metadata"
+                    class="storyboard-beat-video"
+                  />
+                  <img v-else-if="beat.imageUrl" :src="beat.imageUrl" :alt="beat.visual || 'Storyboard image'" loading="lazy" />
                   <div v-else class="storyboard-placeholder"><AppIcon name="image" :size="20" /><span>Graphic scene</span></div>
                   <div class="storyboard-beat-copy">
                     <div><span>BEAT {{ String(index + 1).padStart(2, '0') }}</span><small>{{ beat.heroType || 'scene' }}</small></div>
                     <strong>{{ beat.visual }}</strong>
                     <p>{{ beat.narration }}</p>
                     <em v-if="beat.onScreenText">{{ beat.onScreenText }}</em>
+                    <div class="storyboard-beat-clip-controls">
+                      <label>
+                        {{ beat.videoClipUrl ? 'Replace MP4 clip' : 'Add MP4 clip' }}
+                        <input
+                          type="file"
+                          accept="video/mp4,.mp4"
+                          :disabled="busy || s.videoStatus === 'processing'"
+                          @change="uploadBeatVideo($event, s.position, index)"
+                        />
+                      </label>
+                      <button
+                        v-if="beat.videoClipUrl"
+                        type="button"
+                        :disabled="busy || s.videoStatus === 'processing'"
+                        @click="removeBeatVideo(s.position, index)"
+                      >Remove clip</button>
+                    </div>
+                    <small class="storyboard-beat-clip-hint">Optional reviewed clip · MP4 · up to 100 MB · clip audio is ignored</small>
                   </div>
                 </article>
               </div>
