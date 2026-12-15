@@ -13,13 +13,12 @@ from database.initialization import SessionLocal
 from database.models import Section, State
 from routers.sections import SectionOut, section_out
 from media.production_styles import normalize_render_mode
+from media.beat_assets import MAX_VIDEO_BYTES, validate_mp4
 
 router = APIRouter(
     prefix="/scripts/{script_id}/sections/{position}/beats/{beat_index}/video",
     tags=["beat videos"],
 )
-
-from media.beat_assets import MAX_VIDEO_BYTES, validate_mp4
 
 ALLOWED_EXTENSIONS = {".mp4"}
 
