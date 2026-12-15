@@ -28,18 +28,21 @@ def validate_mp4(data: bytes) -> None:
     with tempfile.NamedTemporaryFile(suffix=".mp4") as tmp:
         tmp.write(data)
         tmp.flush()
-        result = subprocess.run(
-            [
-                "ffprobe", "-v", "error",
-                "-show_entries", "stream=codec_type,width,height",
-                "-show_entries", "format=duration",
-                "-of", "json", tmp.name,
-            ],
-            capture_output=True,
-            text=True,
-            timeout=20,
-            check=False,
-        )
+        try:
+            result = subprocess.run(
+                [
+                    "ffprobe", "-v", "error",
+                    "-show_entries", "stream=codec_type,width,height",
+                    "-show_entries", "format=duration",
+                    "-of", "json", tmp.name,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise ValueError("video validation timed out; export a shorter clip and retry") from exc
     if result.returncode:
         raise ValueError("the MP4 could not be decoded; export it again and retry")
 
