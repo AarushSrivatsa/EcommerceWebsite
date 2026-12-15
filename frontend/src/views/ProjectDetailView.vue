@@ -130,8 +130,8 @@ async function uploadBeatVideo(event: Event, position: number, beatIndex: number
     push('Upload an MP4 video clip.', 'error', 5000)
     return
   }
-  if (file.size > 100 * 1024 * 1024) {
-    push('Video clips must be 100 MB or smaller.', 'error', 5000)
+  if (file.size > 50 * 1024 * 1024) {
+    push('Video clips must be 50 MB or smaller.', 'error', 5000)
     return
   }
   if (await run(
@@ -470,6 +470,7 @@ async function removeProject() {
                     <strong>{{ beat.visual }}</strong>
                     <p>{{ beat.narration }}</p>
                     <em v-if="beat.onScreenText">{{ beat.onScreenText }}</em>
+                    <template v-if="project.renderMode !== 'image'">
                     <div class="storyboard-beat-clip-controls">
                       <label>
                         {{ beat.videoClipUrl ? 'Replace MP4 clip' : 'Add MP4 clip' }}
@@ -487,7 +488,7 @@ async function removeProject() {
                         @click="removeBeatVideo(s.position, index)"
                       >Remove clip</button>
                     </div>
-                    <small class="storyboard-beat-clip-hint">Optional reviewed clip · MP4 · up to 100 MB · clip audio is ignored</small>
+                    <small class="storyboard-beat-clip-hint">Optional reviewed clip · MP4 · up to 50 MB · clip audio is ignored</small>
                     <div v-if="beat.characterUrl || beat.foregroundUrl" class="storyboard-beat-layer-previews">
                       <figure v-if="beat.characterUrl">
                         <img :src="beat.characterUrl" alt="Character sprite" style="max-width: 90px; max-height: 110px; object-fit: contain;" />
@@ -533,6 +534,8 @@ async function removeProject() {
                       >Remove foreground</button>
                     </div>
                     <small class="storyboard-beat-clip-hint">Transparent PNG only · up to 15 MB · character sprites float; foreground cutouts drift gently</small>
+                    </template>
+                    <small v-else class="storyboard-beat-clip-hint">Switch this project from still-image mode to an animated production style to add video and overlay layers.</small>
                   </div>
                 </article>
               </div>
