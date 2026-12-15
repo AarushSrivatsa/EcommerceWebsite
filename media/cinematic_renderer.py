@@ -20,6 +20,7 @@ def render_cinematic_video(
     paragraph_durations: list[float] | None,
     visual_plan: list[dict] | None,
     image_paths: list[Path | None],
+    video_clip_paths: list[Path | None] | None = None,
     project_title: str,
     section_position: int,
     video_type: str | None = None,
@@ -39,6 +40,10 @@ def render_cinematic_video(
         "paragraph_durations": paragraph_durations,
         "visual_plan": visual_plan,
         "image_paths": [str(Path(path).resolve()) if path is not None else None for path in image_paths],
+        "video_clip_paths": [
+            str(Path(path).resolve()) if path is not None else None
+            for path in (video_clip_paths or [])
+        ],
         "project_title": project_title,
         "section_position": int(section_position),
         "video_type": video_type,
@@ -76,6 +81,9 @@ def _worker_main(config_path: Path) -> None:
     config["output_path"] = Path(config["output_path"])
     config["image_paths"] = [
         Path(path) if path else None for path in config.get("image_paths", [])
+    ]
+    config["video_clip_paths"] = [
+        Path(path) if path else None for path in config.get("video_clip_paths", [])
     ]
     from media.cinematic_skill_runtime import render_full_skill_video
 
