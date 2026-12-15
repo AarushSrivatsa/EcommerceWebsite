@@ -13,13 +13,12 @@ from database.initialization import SessionLocal
 from database.models import Section, State
 from media.production_styles import normalize_render_mode
 from routers.sections import SectionOut, section_out
+from media.beat_assets import MAX_PNG_BYTES, validate_transparent_png
 
 router = APIRouter(
     prefix="/scripts/{script_id}/sections/{position}/beats/{beat_index}/assets/{asset_kind}",
     tags=["beat overlays"],
 )
-
-from media.beat_assets import MAX_PNG_BYTES, validate_transparent_png
 
 ASSET_FIELDS = {
     "character": ("character_path", "character_origin", "character_filename"),
