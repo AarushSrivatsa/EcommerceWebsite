@@ -1,10 +1,9 @@
 """Transparent PNG overlays for repeatable characters and parallax foreground layers."""
+import asyncio
 import uuid
-from io import BytesIO
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
-from PIL import Image
 from sqlalchemy import select, update
 
 import deps
@@ -20,28 +19,12 @@ router = APIRouter(
     tags=["beat overlays"],
 )
 
-MAX_PNG_BYTES = 15 * 1024 * 1024
+from media.beat_assets import MAX_PNG_BYTES, validate_transparent_png
+
 ASSET_FIELDS = {
     "character": ("character_path", "character_origin", "character_filename"),
     "foreground": ("foreground_path", "foreground_origin", "foreground_filename"),
 }
-
-
-def _validate_transparent_png(data: bytes) -> None:
-    if not data:
-        raise HTTPException(422, "empty PNG file")
-    try:
-        with Image.open(BytesIO(data)) as image:
-            if image.format != "PNG":
-                raise HTTPException(415, "upload a PNG with a transparent background")
-            if "A" not in image.getbands():
-                raise HTTPException(415, "the PNG must contain an alpha transparency channel")
-            if image.getchannel("A").getextrema()[0] == 255:
-                raise HTTPException(415, "the PNG background is fully opaque; export it with transparency")
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(415, "the uploaded file is not a valid PNG image") from exc
 
 
 @router.put("", response_model=SectionOut)
@@ -70,7 +53,10 @@ async def set_beat_overlay(
     data = await file.read(MAX_PNG_BYTES + 1)
     if len(data) > MAX_PNG_BYTES:
         raise HTTPException(413, "PNG overlay exceeds the 15 MB upload limit")
-    _validate_transparent_png(data)
+    try:
+        await asyncio.to_thread(validate_transparent_png, data)
+    except ValueError as exc:
+        raise HTTPException(415, str(exc)) from exc
 
     revision = section.content_rev
     path = f"{script_id}/{section.id}-beat-{beat_index + 1}-{asset_kind}-{uuid.uuid4().hex[:10]}.png"
