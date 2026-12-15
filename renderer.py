@@ -101,7 +101,7 @@ def mix_ambience(video: Path, ambient: Path, output: Path):
     subprocess.run([
         "ffmpeg","-y","-hide_banner","-loglevel","error","-i",str(video),
         "-stream_loop","-1","-i",str(ambient),
-        "-filter_complex","[0:a]volume=1.0[voice];[1:a]volume=0.035[bed];[voice][bed]amix=inputs=2:duration=first:dropout_transition=4,alimiter=limit=0.90[a]",
+        "-filter_complex","[0:a]volume=1.0[voice];[1:a]volume=0.45[bed];[voice][bed]amix=inputs=2:duration=first:dropout_transition=4,alimiter=limit=0.90[a]",
         "-map","0:v:0","-map","[a]","-c:v","copy","-c:a","aac","-b:a","112k",
         "-shortest","-movflags","+faststart",str(output),
     ], check=True, timeout=7200)
