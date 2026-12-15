@@ -8,7 +8,7 @@
 4. **Relevance grading** — the model checks whether the retrieved passages support the section. If not, it rewrites the search query, searches again, and re-ranks once.
 5. **Grounded writing and review** — the writer receives the selected excerpts. A separate check scores factual support and lists unsupported claims. Low support triggers a rewrite attempt; the score and feedback are retained with the section.
 6. **Cinematic planning** — the script is split into narration paragraphs and the planner writes one visual beat per paragraph, with a visual subject, optional short on-screen text, and a camera cue.
-7. **Timed rendering** — the voice engine measures the audio duration of every paragraph. Each beat image is shown for the duration of its matching paragraph. A section-wide image is used as the fallback for beats without a custom image.
+7. **Timed rendering** — the voice engine measures the audio duration of every paragraph. The procedural scene renderer aligns each visual beat to its narration paragraph, animates camera movement and graphic elements, and uses a designed fallback when no image is available.
 
 The section editor exposes research links and the visual plan. Upload a different image on each beat to create a multi-visual section; rebuilding that section applies the image changes. A beat image takes precedence over the shared section image.
 
@@ -31,5 +31,5 @@ This is a repetition-control heuristic, not an exact text-match or plagiarism me
 - Research retrieval is project-scoped; one project's source passages are not searched for another project.
 - Search result snippets are evidence inputs, not complete article archives. Important claims should still be checked against the linked source.
 - Grounding scores are model assessments, not calibrated probabilities or a guarantee of factual accuracy.
-- The renderer currently cuts between beat images on measured paragraph boundaries. The camera cue is storyboard guidance; it is not yet a generated camera-motion effect.
+- Visual beats change on measured paragraph boundaries. The renderer applies deterministic camera movement and timed graphic reveals based on the selected production style; the AI-generated `camera` cue is currently storyboard guidance and is not yet interpreted as a per-shot motion instruction.
 - AI-generated imagery, where used, should be treated as illustration rather than documentary evidence.

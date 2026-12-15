@@ -102,14 +102,17 @@ def build_film(doc):
         return film
 
     film = Film(doc.duration, fps=30, look=look)
-    film.auto_cues = mode != "cinematic"
-    film.auto_whoosh = mode not in {"cinematic", "editorial"}
+    film.auto_cues = mode not in {"cinematic", "living_illustration"}
+    film.auto_whoosh = mode not in {"cinematic", "editorial", "living_illustration"}
     film.fade_in = 1.15 if mode == "cinematic" else 0.75
     film.fade_out = min(3.0, max(1.0, doc.duration * 0.07))
 
     accent = {
         "documentary": (184, 56, 43),
         "explainer": (77, 178, 211),
+        "motion_graphics": (111, 203, 224),
+        "map_timeline": (224, 176, 88),
+        "living_illustration": (194, 157, 118),
         "editorial": (174, 75, 57),
         "cinematic": (211, 190, 153),
     }.get(mode, (184, 56, 43))
@@ -119,7 +122,7 @@ def build_film(doc):
     gap = 4200.0 if mode != "cinematic" else 5200.0
     xs = [(index - (count - 1) / 2) * gap for index in range(count)]
     map_obj = None
-    map_names = DATA.get("map_places", []) if mode in {"documentary", "explainer"} else []
+    map_names = DATA.get("map_places", []) if mode in {"documentary", "explainer", "motion_graphics", "map_timeline"} else []
     if map_names:
         try:
             map_obj = film.add(GeoMap(doc.map("world"), 6200, origin=(0, 0), look="explainer"))
@@ -142,7 +145,16 @@ def build_film(doc):
             except Exception:
                 continue
             at = min(doc.duration - 0.1, 0.9 + place_index * max(0.65, doc.duration / max(2, len(map_names) + 2)))
-            film.add(MapPin(point[0], point[1], label=name, t_in=at, label_size=92))
+            pin_label = name
+            if mode == "map_timeline":
+                matching_beat = next(
+                    (beat for beat in beats if name in (beat.get("map_places") or [])),
+                    {},
+                )
+                date_label = matching_beat.get("timeline_date") or f"STEP {place_index + 1:02d}"
+                event_label = matching_beat.get("timeline_label") or name
+                pin_label = _short(f"{date_label} · {event_label}", 26)
+            film.add(MapPin(point[0], point[1], label=pin_label, t_in=at, label_size=92))
             if previous is not None:
                 film.add(Route(previous, point, t_in=max(0.0, at - 0.45), dur=0.85, bend=0.13, width=13))
             previous = point
@@ -160,16 +172,16 @@ def build_film(doc):
         image_kind = beat.get("image_kind", "photo")
 
         if photo_key:
-            print_width = 3500 if mode == "cinematic" else (2700 if mode == "explainer" else 2380)
+            print_width = 3500 if mode in {"cinematic", "living_illustration"} else (2700 if mode in {"explainer", "motion_graphics", "map_timeline"} else 2380)
             print_item = film.add(Print(
                 photo_key, x, -350, print_width,
-                rot=0.0 if mode == "cinematic" else (-0.45 if index % 2 else 0.35),
+                rot=0.0 if mode in {"cinematic", "living_illustration"} else (-0.45 if index % 2 else 0.35),
                 t_in=max(0.0, start + 0.08),
                 t_out=end + 0.65 if end < doc.duration - 0.8 else None,
-                label=None if mode == "cinematic" else _short(beat.get("photo_label") or hero, 24),
-                pin=mode != "cinematic",
+                label=None if mode in {"cinematic", "living_illustration"} else _short(beat.get("photo_label") or hero, 24),
+                pin=mode not in {"cinematic", "living_illustration"},
                 paper=(image_kind == "paper" or (mode == "editorial" and image_kind == "doc")),
-                sfx=mode not in {"cinematic"},
+                sfx=mode not in {"cinematic", "living_illustration"},
             ))
             if mode == "documentary" and kind == "archive":
                 film.add(Stamp("SOURCE", x + 780, -1120, size=160, rot=-7,
@@ -189,7 +201,7 @@ def build_film(doc):
             if mode == "documentary":
                 film.add(Stamp("RECREATION", x + 750, -1040, size=142, rot=-6,
                                t_in=min(doc.duration - 0.1, start + 0.55), rgb=accent))
-        elif mode == "cinematic":
+        elif mode in {"cinematic", "living_illustration"}:
             # If Commons has no suitable image, use a quiet scene card instead of
             # leaving a blank interval in the finished film.
             film.add(Card(
@@ -220,7 +232,7 @@ def build_film(doc):
 
         # Documentary and explainer videos use compact evidence/teaching captions.
         # Editorial uses a paper-like caption. Cinematic deliberately stays image-led.
-        if mode in {"documentary", "explainer", "editorial"}:
+        if mode in {"documentary", "explainer", "motion_graphics", "map_timeline", "editorial"}:
             card_y = 1440
             film.add(Card(
                 x + 160, card_y, 2800, 850,
@@ -233,12 +245,12 @@ def build_film(doc):
                 rgb=(247, 244, 235) if mode == "editorial" else (245, 240, 230),
                 text_rgb=(34, 31, 28),
             ))
-        if photo_key and mode in {"documentary", "explainer"}:
+        if photo_key and mode in {"documentary", "explainer", "motion_graphics", "map_timeline"}:
             film.add(StringLine((x + 160, 650), (x + 160, 1010),
                                 t_in=min(doc.duration - 0.04, start + 0.38), dur=0.6, sag=0.0, width=11))
 
         typed = _short(beat.get("on_screen_text"), 32).upper()
-        if typed and mode in {"documentary", "explainer", "editorial"}:
+        if typed and mode in {"documentary", "explainer", "motion_graphics", "editorial"}:
             film.add(BigText(typed, x, -1570, 230, min(doc.duration - 0.05, start + 0.25),
                              rgb=ink, shadow=False, grunge=False, type_on=0.42))
         focus_word = beat.get("focus_word") or ""
@@ -250,13 +262,13 @@ def build_film(doc):
         except Exception:
             hit_time = start + (end - start) * 0.68
 
-        if mode in {"documentary", "explainer", "editorial"}:
+        if mode in {"documentary", "explainer", "motion_graphics", "map_timeline", "editorial"}:
             film.add(PenMark("underline", x, 1700, 1600, 35,
                              t_in=min(doc.duration - 0.03, hit_time),
                              dur=0.55, width=19, rgb=accent))
 
         counter = beat.get("counter")
-        if mode == "explainer" and isinstance(counter, dict) and isinstance(counter.get("value"), (int, float)):
+        if mode in {"explainer", "motion_graphics"} and isinstance(counter, dict) and isinstance(counter.get("value"), (int, float)):
             film.add(Counter(
                 x + 1120, 2280, 330, int(counter["value"]),
                 min(doc.duration - 0.05, hit_time), dur=0.95,
@@ -266,17 +278,33 @@ def build_film(doc):
                 rgb=accent,
             ))
 
-        if previous_anchor is not None and mode in {"documentary", "explainer"}:
+        if previous_anchor is not None and mode in {"documentary", "explainer", "motion_graphics", "map_timeline"}:
             film.add(StringLine(previous_anchor, (x - 1120, -350),
                                 t_in=max(0.0, start - 0.18), dur=0.9, sag=0.08, width=10))
         previous_anchor = (x - 1120, -350)
 
-        if mode == "cinematic":
-            # Fewer, slower camera moves. The image is the hero, not a dashboard.
-            film.shot(max(0.0, start), x - 120, 80, 0.30, rot=0.0,
+        if mode == "map_timeline":
+            # A chronological rail appears even when a chapter has no mappable location.
+            # Dates are shown only when the narration explicitly supports them.
+            date_label = _short(beat.get("timeline_date") or f"STEP {index + 1:02d}", 18).upper()
+            event_label = _short(beat.get("timeline_label") or hero or f"EVENT {index + 1:02d}", 26).upper()
+            if index == 0:
+                film.add(StringLine(
+                    (xs[0] - 420, 1880), (xs[-1] + 420, 1880),
+                    t_in=max(0.0, start + 0.04), dur=0.85, sag=0.0, width=18,
+                ))
+            film.add(MapPin(
+                x, 1880, label=f"{date_label} · {event_label}",
+                t_in=min(doc.duration - 0.05, start + 0.12),
+                label_side="right", size=0.82, label_size=76,
+            ))
+
+        if mode in {"cinematic", "living_illustration"}:
+            # Fewer, slower camera moves. The illustration remains the visual hero.
+            film.shot(max(0.0, start), x - 120, 80, 0.30 if mode == "cinematic" else 0.34, rot=0.0,
                       radius=4600, strength=0.10)
             focus_t = min(max(start + 0.8, start + (end - start) * 0.72), max(start + 0.8, end - 0.2))
-            film.shot(min(doc.duration, focus_t), x + 100, 0, 0.43, rot=0.0,
+            film.shot(min(doc.duration, focus_t), x + 100, 0, 0.43 if mode == "cinematic" else 0.40, rot=0.0,
                       radius=4200, strength=0.12)
         else:
             focus_t = min(max(start + 0.25, hit_time + 0.18), max(start + 0.25, end - 0.15))
@@ -504,6 +532,211 @@ def _run_commons_credits(script: Path, project: Path) -> str:
     return (result.stdout or "").strip()
 
 
+def _overlay_video_clips(
+    draft: Path,
+    video_clip_paths: list[Path | None] | None,
+    paragraph_durations: list[float] | None,
+    duration_sec: float,
+    working_dir: Path,
+) -> None:
+    """Overlay reviewed user clips on their narration-aligned beat intervals.
+
+    The app's original narration/music mix remains the only audio track. Uploaded
+    clip audio is ignored. Short clips loop to fill their beat; long clips are
+    trimmed. Missing beat clips leave the procedural scene untouched.
+    """
+    clips = list(video_clip_paths or [])
+    if not any(clips):
+        return
+    durations = _normalise_durations(paragraph_durations, len(clips), max(0.8, duration_sec))
+    inputs: list[str] = ["-i", str(draft)]
+    filters = ["[0:v]setpts=PTS-STARTPTS[base0]"]
+    previous = "[base0]"
+    source_index = 1
+    cursor = 0.0
+    has_overlay = False
+
+    for beat_index, (clip, beat_duration) in enumerate(zip(clips, durations)):
+        start = cursor
+        end = cursor + beat_duration
+        cursor = end
+        if clip is None:
+            continue
+        clip = Path(clip)
+        if not clip.is_file():
+            raise FileNotFoundError(f"uploaded beat clip is missing: {clip}")
+
+        inputs.extend(["-stream_loop", "-1", "-i", str(clip)])
+        clip_label = f"beat_clip_{beat_index}"
+        mixed_label = f"beat_mix_{beat_index}"
+        filters.append(
+            f"[{source_index}:v]"
+            "scale=1280:720:force_original_aspect_ratio=increase,"
+            "crop=1280:720,setsar=1,fps=30,"
+            f"trim=duration={beat_duration:.4f},"
+            f"setpts=PTS-STARTPTS+{start:.4f}/TB"
+            f"[{clip_label}]"
+        )
+        filters.append(
+            f"{previous}[{clip_label}]"
+            "overlay=0:0:eof_action=pass:shortest=0:"
+            f"enable='between(t,{start:.4f},{end:.4f})'"
+            f"[{mixed_label}]"
+        )
+        previous = f"[{mixed_label}]"
+        source_index += 1
+        has_overlay = True
+
+    if not has_overlay:
+        return
+
+    filters.append(f"{previous}format=yuv420p[outv]")
+    overlaid = draft.with_name(f"{draft.stem}-with-clips{draft.suffix}")
+    overlaid.unlink(missing_ok=True)
+    command = [
+        "ffmpeg", "-y", *inputs,
+        "-filter_complex", ";".join(filters),
+        "-map", "[outv]",
+        "-map", "0:a?",
+        "-c:v", "libx264",
+        "-preset", "veryfast",
+        "-crf", "18",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "copy",
+        "-movflags", "+faststart",
+        str(overlaid),
+    ]
+    result = subprocess.run(
+        command,
+        cwd=working_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode or not overlaid.is_file() or overlaid.stat().st_size < 1024:
+        details = (result.stderr or result.stdout or "ffmpeg produced no overlaid video").strip()
+        overlaid.unlink(missing_ok=True)
+        raise RuntimeError(f"beat clip compositing failed: {details[-1800:]}")
+    os.replace(overlaid, draft)
+
+
+def _overlay_png_layers(
+    draft: Path,
+    character_paths: list[Path | None] | None,
+    foreground_paths: list[Path | None] | None,
+    paragraph_durations: list[float] | None,
+    duration_sec: float,
+    working_dir: Path,
+) -> None:
+    """Composite transparent character sprites and independently moving foreground cutouts.
+
+    Background scenes are rendered first. Foregrounds drift by a few pixels; character
+    sprites enter with a short alpha fade and float subtly. These are intentionally
+    lightweight 2D layers, not skeletal rigs or automatic lip-sync.
+    """
+    characters = list(character_paths or [])
+    foregrounds = list(foreground_paths or [])
+    beat_count = max(len(characters), len(foregrounds))
+    if beat_count == 0 or not (any(characters) or any(foregrounds)):
+        return
+    characters.extend([None] * (beat_count - len(characters)))
+    foregrounds.extend([None] * (beat_count - len(foregrounds)))
+    durations = _normalise_durations(paragraph_durations, beat_count, max(0.8, duration_sec))
+
+    inputs: list[str] = ["-i", str(draft)]
+    filters = ["[0:v]setpts=PTS-STARTPTS[base0]"]
+    previous = "[base0]"
+    source_index = 1
+    cursor = 0.0
+    has_overlay = False
+
+    for beat_index, beat_duration in enumerate(durations):
+        start = cursor
+        end = cursor + beat_duration
+        cursor = end
+        # Background cutout first; the character then sits in front of it.
+        for asset_kind, asset_path in (
+            ("foreground", foregrounds[beat_index]),
+            ("character", characters[beat_index]),
+        ):
+            if asset_path is None:
+                continue
+            asset_path = Path(asset_path)
+            if not asset_path.is_file():
+                raise FileNotFoundError(f"uploaded {asset_kind} PNG is missing: {asset_path}")
+
+            inputs.extend([
+                "-loop", "1",
+                "-framerate", "30",
+                "-t", f"{beat_duration:.4f}",
+                "-i", str(asset_path),
+            ])
+            layer_label = f"{asset_kind}_{beat_index}"
+            mixed_label = f"layer_mix_{asset_kind}_{beat_index}"
+            fade_out_start = max(0.0, beat_duration - 0.45)
+            if asset_kind == "foreground":
+                transform = (
+                    "scale=1280:720:force_original_aspect_ratio=decrease,"
+                    "pad=1280:720:(ow-iw)/2:(oh-ih)/2:color=0x00000000,"
+                )
+                x_expr = "8*sin(2*PI*t/9)"
+                y_expr = "0"
+            else:
+                transform = "scale=520:620:force_original_aspect_ratio=decrease,"
+                x_expr = "W-w-64"
+                y_expr = "H-h-54+7*sin(2*PI*t/4)"
+
+            filters.append(
+                f"[{source_index}:v]{transform}"
+                "format=rgba,fps=30,"
+                "fade=t=in:st=0:d=0.35:alpha=1,"
+                f"fade=t=out:st={fade_out_start:.4f}:d=0.35:alpha=1,"
+                f"setpts=PTS-STARTPTS+{start:.4f}/TB"
+                f"[{layer_label}]"
+            )
+            filters.append(
+                f"{previous}[{layer_label}]"
+                f"overlay=x='{x_expr}':y='{y_expr}':eof_action=pass:shortest=0:"
+                f"enable='between(t,{start:.4f},{end:.4f})'"
+                f"[{mixed_label}]"
+            )
+            previous = f"[{mixed_label}]"
+            source_index += 1
+            has_overlay = True
+
+    if not has_overlay:
+        return
+
+    filters.append(f"{previous}format=yuv420p[outv]")
+    overlaid = draft.with_name(f"{draft.stem}-with-layers{draft.suffix}")
+    overlaid.unlink(missing_ok=True)
+    command = [
+        "ffmpeg", "-y", *inputs,
+        "-filter_complex", ";".join(filters),
+        "-map", "[outv]",
+        "-map", "0:a?",
+        "-c:v", "libx264",
+        "-preset", "veryfast",
+        "-crf", "18",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "copy",
+        "-movflags", "+faststart",
+        str(overlaid),
+    ]
+    result = subprocess.run(
+        command,
+        cwd=working_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode or not overlaid.is_file() or overlaid.stat().st_size < 1024:
+        details = (result.stderr or result.stdout or "ffmpeg produced no layered video").strip()
+        overlaid.unlink(missing_ok=True)
+        raise RuntimeError(f"transparent overlay compositing failed: {details[-1800:]}")
+    os.replace(overlaid, draft)
+
+
 def render_full_skill_video(
     *,
     story_text: str,
@@ -515,6 +748,9 @@ def render_full_skill_video(
     image_paths: list[Path | None],
     project_title: str,
     section_position: int,
+    video_clip_paths: list[Path | None] | None = None,
+    character_paths: list[Path | None] | None = None,
+    foreground_paths: list[Path | None] | None = None,
     video_type: str | None = None,
     render_mode: str = "documentary",
     research_sources: list[dict] | None = None,
@@ -614,6 +850,23 @@ def render_full_skill_video(
 
     if not draft.is_file() or draft.stat().st_size < 1024:
         raise RuntimeError("upstream Cinematic Skill renderer did not create a valid MP4")
+    if video_clip_paths:
+        _overlay_video_clips(
+            draft,
+            video_clip_paths,
+            paragraph_durations,
+            duration_sec,
+            project,
+        )
+    if character_paths or foreground_paths:
+        _overlay_png_layers(
+            draft,
+            character_paths,
+            foreground_paths,
+            paragraph_durations,
+            duration_sec,
+            project,
+        )
     shutil.copy2(draft, output_path)
     # Sidecars are retained beside the MP4 for the API to upload alongside the scene.
     if (project / "credits.md").exists():

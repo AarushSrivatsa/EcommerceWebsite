@@ -1,7 +1,7 @@
 // UI-side shapes (camelCase). Raw API shapes are mapped in projectService.ts.
 
 export type VideoType = 'auto' | 'facts' | 'story'
-export type RenderMode = 'image' | 'documentary' | 'explainer' | 'editorial' | 'cinematic' | 'sleep'
+export type RenderMode = 'image' | 'documentary' | 'explainer' | 'motion_graphics' | 'map_timeline' | 'living_illustration' | 'editorial' | 'cinematic' | 'sleep'
 export type GenerationStatus = 'generating' | 'ready' | 'failed'
 export type FinalVideoStatus = 'none' | 'processing' | 'ready' | 'outdated' | 'failed'
 export type SectionVideoStatus = 'pending' | 'processing' | 'ready' | 'failed'
@@ -29,9 +29,17 @@ export interface VisualBeat {
   imageKind?: string | null
   sectionTitle?: string | null
   mapPlaces?: string[]
+  timelineDate?: string | null
+  timelineLabel?: string | null
   counter?: { value: number; prefix?: string; suffix?: string; caption?: string } | null
   imageUrl: string | null
   imageOrigin?: 'commons' | 'user' | null
+  videoClipUrl?: string | null
+  videoClipOrigin?: 'user_upload' | null
+  characterUrl?: string | null
+  characterOrigin?: 'user_upload' | null
+  foregroundUrl?: string | null
+  foregroundOrigin?: 'user_upload' | null
   imageTitle?: string | null
   imageCredit?: string | null
   imageLicense?: string | null

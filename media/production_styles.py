@@ -10,6 +10,9 @@ RENDER_MODES: Final[tuple[str, ...]] = (
     "image",  # legacy still-image renderer; retained for existing projects
     "documentary",
     "explainer",
+    "motion_graphics",
+    "map_timeline",
+    "living_illustration",
     "editorial",
     "cinematic",
     "sleep",
@@ -51,6 +54,57 @@ STYLE_PROFILES: Final[dict[str, dict[str, object]]] = {
         "visual_direction": (
             "Prefer diagrams, maps, process cards, labelled objects, counters, comparisons, and "
             "simple visual metaphors. Make the visual teach the idea, not merely decorate it."
+        ),
+    },
+    "motion_graphics": {
+        "label": "Animated motion graphics",
+        "description": "Kinetic typography, animated diagrams, counters, timelines, and connected visual explanations.",
+        "look": "slate",
+        "target_wpm": 150,
+        "script_direction": (
+            "Write a clear, energetic but unhurried visual explainer. Build one idea at a time, "
+            "use concrete comparisons, and make each paragraph introduce a visual change. Avoid "
+            "filler, exaggerated hooks, and unsupported numbers."
+        ),
+        "visual_direction": (
+            "Treat every paragraph as a designed motion-graphics scene. Prefer labelled diagrams, "
+            "animated sequences, comparisons, timelines, counters only when explicitly supported, "
+            "kinetic typography, and lines that connect related ideas. Keep text short and make the "
+            "graphics teach the point rather than decorate it."
+        ),
+    },
+    "map_timeline": {
+        "label": "Animated map timeline",
+        "description": "Source-backed map routes, event markers, dates and a chronological visual journey.",
+        "look": "wall",
+        "target_wpm": 145,
+        "script_direction": (
+            "Write a clear chronological or geographic documentary. Keep the order of events precise, "
+            "explain why each location matters, and distinguish known dates from approximate periods. "
+            "Do not invent a sequence merely to fill a timeline."
+        ),
+        "visual_direction": (
+            "Build a map-led sequence. Use only real place names and dates explicitly stated in the narration; "
+            "the visual planner does not infer missing dates. Leave timeline dates blank when absent. Give each "
+            "paragraph one concise event label and use routes only when the narration describes travel, "
+            "movement, expansion or a geographic connection."
+        ),
+    },
+    "living_illustration": {
+        "label": "Living illustrations",
+        "description": "Painterly and illustrated scenes with gentle camera travel, picture framing and narration-led pacing.",
+        "look": "paper",
+        "target_wpm": 135,
+        "script_direction": (
+            "Write vivid but accurate narration that gives each visual beat one memorable image or "
+            "metaphor. Keep the pace measured and sensory without inventing details or presenting "
+            "artistic interpretation as documentary evidence."
+        ),
+        "visual_direction": (
+            "Prefer paintings, engravings, illustrated scientific plates, public-domain artwork and "
+            "cohesive illustrated scenes from reusable sources. Give each paragraph a distinct visual "
+            "composition. Use gentle camera travel and restrained framing; do not claim the artwork "
+            "depicts an exact historical moment unless its source supports that claim."
         ),
     },
     "editorial": {

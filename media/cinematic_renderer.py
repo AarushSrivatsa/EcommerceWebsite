@@ -22,6 +22,9 @@ def render_cinematic_video(
     image_paths: list[Path | None],
     project_title: str,
     section_position: int,
+    video_clip_paths: list[Path | None] | None = None,
+    character_paths: list[Path | None] | None = None,
+    foreground_paths: list[Path | None] | None = None,
     video_type: str | None = None,
     render_mode: str = "documentary",
     research_sources: list[dict] | None = None,
@@ -39,6 +42,18 @@ def render_cinematic_video(
         "paragraph_durations": paragraph_durations,
         "visual_plan": visual_plan,
         "image_paths": [str(Path(path).resolve()) if path is not None else None for path in image_paths],
+        "video_clip_paths": [
+            str(Path(path).resolve()) if path is not None else None
+            for path in (video_clip_paths or [])
+        ],
+        "character_paths": [
+            str(Path(path).resolve()) if path is not None else None
+            for path in (character_paths or [])
+        ],
+        "foreground_paths": [
+            str(Path(path).resolve()) if path is not None else None
+            for path in (foreground_paths or [])
+        ],
         "project_title": project_title,
         "section_position": int(section_position),
         "video_type": video_type,
@@ -76,6 +91,15 @@ def _worker_main(config_path: Path) -> None:
     config["output_path"] = Path(config["output_path"])
     config["image_paths"] = [
         Path(path) if path else None for path in config.get("image_paths", [])
+    ]
+    config["video_clip_paths"] = [
+        Path(path) if path else None for path in config.get("video_clip_paths", [])
+    ]
+    config["character_paths"] = [
+        Path(path) if path else None for path in config.get("character_paths", [])
+    ]
+    config["foreground_paths"] = [
+        Path(path) if path else None for path in config.get("foreground_paths", [])
     ]
     from media.cinematic_skill_runtime import render_full_skill_video
 

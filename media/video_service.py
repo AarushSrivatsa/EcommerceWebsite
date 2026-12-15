@@ -211,6 +211,9 @@ async def render_section_video(section_id: uuid.UUID) -> None:
             ]
             plan = list(section.visual_plan or [])
             image_paths: list[Path | None] = []
+            video_clip_paths: list[Path | None] = []
+            character_paths: list[Path | None] = []
+            foreground_paths: list[Path | None] = []
             for index in range(len(paragraphs)):
                 beat = plan[index] if index < len(plan) else {}
                 # The user-facing section image is an override for the first beat.
@@ -226,6 +229,40 @@ async def render_section_video(section_id: uuid.UUID) -> None:
                         image_paths.append(None)
                 else:
                     image_paths.append(None)
+
+                clip_object_path = beat.get("video_clip_path")
+                if clip_object_path:
+                    clip_local_path = folder / f"beat-{index + 1}-clip.mp4"
+                    try:
+                        video_clip_paths.append(
+                            await storage.download_to(VIDEOS_BUCKET, clip_object_path, clip_local_path)
+                        )
+                    except Exception as exc:
+                        log.warning("could not download beat video for section %s beat %s: %s",
+                                    section.position, index + 1, exc)
+                        video_clip_paths.append(None)
+                else:
+                    video_clip_paths.append(None)
+
+                for asset_field, target_paths in (
+                    ("character_path", character_paths),
+                    ("foreground_path", foreground_paths),
+                ):
+                    asset_path = beat.get(asset_field)
+                    if not asset_path:
+                        target_paths.append(None)
+                        continue
+                    local_asset_path = folder / f"beat-{index + 1}-{asset_field}.png"
+                    try:
+                        target_paths.append(
+                            await storage.download_to(IMAGES_BUCKET, asset_path, local_asset_path)
+                        )
+                    except Exception as exc:
+                        log.warning(
+                            "could not download %s for section %s beat %s: %s",
+                            asset_field, section.position, index + 1, exc,
+                        )
+                        target_paths.append(None)
 
             # The cinematic director receives one image slot per narrated paragraph.
             # Missing imagery is allowed: the engine falls back to an authored graphic scene.
@@ -281,6 +318,9 @@ async def render_section_video(section_id: uuid.UUID) -> None:
                         paragraph_durations=voice_timing.get("paragraph_durations_sec"),
                         visual_plan=plan,
                         image_paths=image_paths,
+                        video_clip_paths=video_clip_paths,
+                        character_paths=character_paths,
+                        foreground_paths=foreground_paths,
                         project_title=state.user_prompt or section.title or "Untitled film",
                         section_position=section.position,
                         video_type=state.video_type,

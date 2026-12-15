@@ -120,6 +120,60 @@ async function confirmDeleteSection() {
   sectionToDelete.value = null
   if (position !== null) await run(() => projectsStore.removeSection(id.value, position))
 }
+
+async function uploadBeatVideo(event: Event, position: number, beatIndex: number) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (!file.name.toLowerCase().endsWith('.mp4')) {
+    push('Upload an MP4 video clip.', 'error', 5000)
+    return
+  }
+  if (file.size > 50 * 1024 * 1024) {
+    push('Video clips must be 50 MB or smaller.', 'error', 5000)
+    return
+  }
+  if (await run(
+    () => projectsStore.setBeatVideoClip(id.value, position, beatIndex, file),
+    `Video clip attached to beat ${beatIndex + 1}`,
+  )) watchRender()
+}
+
+async function removeBeatVideo(position: number, beatIndex: number) {
+  if (await run(
+    () => projectsStore.removeBeatVideoClip(id.value, position, beatIndex),
+    `Video clip removed from beat ${beatIndex + 1}`,
+  )) watchRender()
+}
+
+async function uploadBeatOverlay(event: Event, position: number, beatIndex: number, kind: 'character' | 'foreground') {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (!file.name.toLowerCase().endsWith('.png')) {
+    push('Upload a transparent PNG image.', 'error', 5000)
+    return
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    push('Transparent PNG overlays must be 15 MB or smaller.', 'error', 5000)
+    return
+  }
+  const label = kind === 'character' ? 'Character' : 'Foreground layer'
+  if (await run(
+    () => projectsStore.setBeatOverlay(id.value, position, beatIndex, kind, file),
+    `${label} added to beat ${beatIndex + 1}`,
+  )) watchRender()
+}
+
+async function removeBeatOverlay(position: number, beatIndex: number, kind: 'character' | 'foreground') {
+  const label = kind === 'character' ? 'Character' : 'Foreground layer'
+  if (await run(
+    () => projectsStore.removeBeatOverlay(id.value, position, beatIndex, kind),
+    `${label} removed from beat ${beatIndex + 1}`,
+  )) watchRender()
+}
 // ---- request changes (AI rewrite) ----
 const changeTarget = ref<number | null>(null)
 const rewriting = ref(false)
@@ -196,6 +250,9 @@ const renderModeOptions = {
   image: { label: 'Legacy still image', description: 'One still image and a title card.' },
   documentary: { label: 'Cinematic documentary', description: 'Archival visuals, evidence-board compositions and maps.' },
   explainer: { label: 'Modern YouTube explainer', description: 'Diagrams, counters, visual comparisons and clear teaching scenes.' },
+  motion_graphics: { label: 'Animated motion graphics', description: 'Kinetic typography, animated diagrams, counters and connected visual explanations.' },
+  map_timeline: { label: 'Animated map timeline', description: 'Source-backed map routes, locations, event markers and chronology.' },
+  living_illustration: { label: 'Living illustrations', description: 'Painterly artwork, illustrated scenes and gentle camera movement.' },
   editorial: { label: 'Editorial motion graphics', description: 'Paper, documents, typography and animated annotations.' },
   cinematic: { label: 'Cinematic storytelling', description: 'Image-led scenes, deliberate camera moves and atmospheric sound.' },
   sleep: { label: 'Facts to fall asleep to', description: 'Slow narration, long pauses, serene imagery and a soft ambient bed.' },
@@ -397,13 +454,88 @@ async function removeProject() {
               <summary>Storyboard · {{ s.visualPlan.length }} visual beats</summary>
               <div class="storyboard-grid">
                 <article v-for="(beat, index) in s.visualPlan" :key="index" class="storyboard-beat">
-                  <img v-if="beat.imageUrl" :src="beat.imageUrl" :alt="beat.visual || 'Storyboard image'" loading="lazy" />
+                  <video
+                    v-if="beat.videoClipUrl"
+                    :src="beat.videoClipUrl"
+                    controls
+                    playsinline
+                    preload="metadata"
+                    class="storyboard-beat-video"
+                    style="width: 100%; aspect-ratio: 16 / 9; object-fit: cover;"
+                  />
+                  <img v-else-if="beat.imageUrl" :src="beat.imageUrl" :alt="beat.visual || 'Storyboard image'" loading="lazy" />
                   <div v-else class="storyboard-placeholder"><AppIcon name="image" :size="20" /><span>Graphic scene</span></div>
                   <div class="storyboard-beat-copy">
                     <div><span>BEAT {{ String(index + 1).padStart(2, '0') }}</span><small>{{ beat.heroType || 'scene' }}</small></div>
                     <strong>{{ beat.visual }}</strong>
                     <p>{{ beat.narration }}</p>
                     <em v-if="beat.onScreenText">{{ beat.onScreenText }}</em>
+                    <template v-if="project.renderMode !== 'image'">
+                    <div class="storyboard-beat-clip-controls">
+                      <label>
+                        {{ beat.videoClipUrl ? 'Replace MP4 clip' : 'Add MP4 clip' }}
+                        <input
+                          type="file"
+                          accept="video/mp4,.mp4"
+                          :disabled="busy || s.videoStatus === 'processing'"
+                          @change="uploadBeatVideo($event, s.position, index)"
+                        />
+                      </label>
+                      <button
+                        v-if="beat.videoClipUrl"
+                        type="button"
+                        :disabled="busy || s.videoStatus === 'processing'"
+                        @click="removeBeatVideo(s.position, index)"
+                      >Remove clip</button>
+                    </div>
+                    <small class="storyboard-beat-clip-hint">Optional reviewed clip · MP4 · up to 50 MB · clip audio is ignored</small>
+                    <div v-if="beat.characterUrl || beat.foregroundUrl" class="storyboard-beat-layer-previews">
+                      <figure v-if="beat.characterUrl">
+                        <img :src="beat.characterUrl" alt="Character sprite" style="max-width: 90px; max-height: 110px; object-fit: contain;" />
+                        <figcaption>Character</figcaption>
+                      </figure>
+                      <figure v-if="beat.foregroundUrl">
+                        <img :src="beat.foregroundUrl" alt="Parallax foreground layer" style="max-width: 150px; max-height: 100px; object-fit: contain;" />
+                        <figcaption>Foreground layer</figcaption>
+                      </figure>
+                    </div>
+                    <div class="storyboard-beat-clip-controls">
+                      <label>
+                        Add character PNG
+                        <input
+                          type="file"
+                          accept="image/png,.png"
+                          :disabled="busy || s.videoStatus === 'processing'"
+                          @change="uploadBeatOverlay($event, s.position, index, 'character')"
+                        />
+                      </label>
+                      <button
+                        v-if="beat.characterUrl"
+                        type="button"
+                        :disabled="busy || s.videoStatus === 'processing'"
+                        @click="removeBeatOverlay(s.position, index, 'character')"
+                      >Remove character</button>
+                    </div>
+                    <div class="storyboard-beat-clip-controls">
+                      <label>
+                        Add foreground PNG
+                        <input
+                          type="file"
+                          accept="image/png,.png"
+                          :disabled="busy || s.videoStatus === 'processing'"
+                          @change="uploadBeatOverlay($event, s.position, index, 'foreground')"
+                        />
+                      </label>
+                      <button
+                        v-if="beat.foregroundUrl"
+                        type="button"
+                        :disabled="busy || s.videoStatus === 'processing'"
+                        @click="removeBeatOverlay(s.position, index, 'foreground')"
+                      >Remove foreground</button>
+                    </div>
+                    <small class="storyboard-beat-clip-hint">Transparent PNG only · up to 15 MB · character sprites float; foreground cutouts drift gently</small>
+                    </template>
+                    <small v-else class="storyboard-beat-clip-hint">Switch this project from still-image mode to an animated production style to add video and overlay layers.</small>
                   </div>
                 </article>
               </div>

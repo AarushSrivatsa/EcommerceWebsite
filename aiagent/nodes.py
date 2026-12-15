@@ -339,7 +339,10 @@ async def make_visual_plan(text: str, render_mode: str | None = None, video_type
              "'image_kind' (one of photo, paper, doc, color), "
              "'map_places' (array of real place names only when clearly relevant; otherwise []), "
              "'counter' (null unless a precise numeric value is explicitly supported by the narration; "
-             "otherwise null). Do not invent historical photographs, primary documents, locations, "
+             "otherwise null), " +
+             "'timeline_date' (an exact date, year or period explicitly stated in the narration; empty if none), " +
+             "'timeline_label' (a concise event or phase label; empty if no chronology). " +
+             "Do not invent historical photographs, primary documents, locations, "
              "dates, statistics, or archival provenance. Mark imagined documents as document recreations. "
              "Each visual must change with the paragraph's meaning. Do not return Markdown. "
              + guidance),
@@ -372,6 +375,8 @@ async def make_visual_plan(text: str, render_mode: str | None = None, video_type
                 "image_kind": image_kind,
                 "map_places": [str(place).strip()[:100] for place in places[:3] if str(place).strip()],
                 "counter": raw.get("counter") if isinstance(raw.get("counter"), dict) else None,
+                "timeline_date": " ".join(str(raw.get("timeline_date") or "").split())[:32],
+                "timeline_label": " ".join(str(raw.get("timeline_label") or "").split())[:80],
                 "section_title": title if index == 0 else None,
                 "camera": "slow drift" if mode == "sleep" else "follow narration beat",
             })
@@ -386,6 +391,8 @@ async def make_visual_plan(text: str, render_mode: str | None = None, video_type
             "hero_type": "quiet" if mode == "sleep" else "archive",
             "image_kind": "photo",
             "map_places": [],
+            "timeline_date": "",
+            "timeline_label": "",
             "section_title": " ".join(paragraphs[0].split()[:9])[:90] if index == 0 else None,
             "camera": "slow drift" if mode == "sleep" else "gentle push",
         } for index, paragraph in enumerate(paragraphs)]
