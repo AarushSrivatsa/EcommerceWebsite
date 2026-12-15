@@ -111,6 +111,7 @@ def build_film(doc):
         "documentary": (184, 56, 43),
         "explainer": (77, 178, 211),
         "motion_graphics": (111, 203, 224),
+        "map_timeline": (224, 176, 88),
         "editorial": (174, 75, 57),
         "cinematic": (211, 190, 153),
     }.get(mode, (184, 56, 43))
@@ -120,7 +121,7 @@ def build_film(doc):
     gap = 4200.0 if mode != "cinematic" else 5200.0
     xs = [(index - (count - 1) / 2) * gap for index in range(count)]
     map_obj = None
-    map_names = DATA.get("map_places", []) if mode in {"documentary", "explainer", "motion_graphics"} else []
+    map_names = DATA.get("map_places", []) if mode in {"documentary", "explainer", "motion_graphics", "map_timeline"} else []
     if map_names:
         try:
             map_obj = film.add(GeoMap(doc.map("world"), 6200, origin=(0, 0), look="explainer"))
@@ -143,7 +144,16 @@ def build_film(doc):
             except Exception:
                 continue
             at = min(doc.duration - 0.1, 0.9 + place_index * max(0.65, doc.duration / max(2, len(map_names) + 2)))
-            film.add(MapPin(point[0], point[1], label=name, t_in=at, label_size=92))
+            pin_label = name
+            if mode == "map_timeline":
+                matching_beat = next(
+                    (beat for beat in beats if name in (beat.get("map_places") or [])),
+                    {},
+                )
+                date_label = matching_beat.get("timeline_date") or f"STEP {place_index + 1:02d}"
+                event_label = matching_beat.get("timeline_label") or name
+                pin_label = _short(f"{date_label} · {event_label}", 26)
+            film.add(MapPin(point[0], point[1], label=pin_label, t_in=at, label_size=92))
             if previous is not None:
                 film.add(Route(previous, point, t_in=max(0.0, at - 0.45), dur=0.85, bend=0.13, width=13))
             previous = point
@@ -161,7 +171,7 @@ def build_film(doc):
         image_kind = beat.get("image_kind", "photo")
 
         if photo_key:
-            print_width = 3500 if mode == "cinematic" else (2700 if mode in {"explainer", "motion_graphics"} else 2380)
+            print_width = 3500 if mode == "cinematic" else (2700 if mode in {"explainer", "motion_graphics", "map_timeline"} else 2380)
             print_item = film.add(Print(
                 photo_key, x, -350, print_width,
                 rot=0.0 if mode == "cinematic" else (-0.45 if index % 2 else 0.35),
@@ -221,7 +231,7 @@ def build_film(doc):
 
         # Documentary and explainer videos use compact evidence/teaching captions.
         # Editorial uses a paper-like caption. Cinematic deliberately stays image-led.
-        if mode in {"documentary", "explainer", "motion_graphics", "editorial"}:
+        if mode in {"documentary", "explainer", "motion_graphics", "map_timeline", "editorial"}:
             card_y = 1440
             film.add(Card(
                 x + 160, card_y, 2800, 850,
@@ -234,7 +244,7 @@ def build_film(doc):
                 rgb=(247, 244, 235) if mode == "editorial" else (245, 240, 230),
                 text_rgb=(34, 31, 28),
             ))
-        if photo_key and mode in {"documentary", "explainer", "motion_graphics"}:
+        if photo_key and mode in {"documentary", "explainer", "motion_graphics", "map_timeline"}:
             film.add(StringLine((x + 160, 650), (x + 160, 1010),
                                 t_in=min(doc.duration - 0.04, start + 0.38), dur=0.6, sag=0.0, width=11))
 
@@ -251,7 +261,7 @@ def build_film(doc):
         except Exception:
             hit_time = start + (end - start) * 0.68
 
-        if mode in {"documentary", "explainer", "motion_graphics", "editorial"}:
+        if mode in {"documentary", "explainer", "motion_graphics", "map_timeline", "editorial"}:
             film.add(PenMark("underline", x, 1700, 1600, 35,
                              t_in=min(doc.duration - 0.03, hit_time),
                              dur=0.55, width=19, rgb=accent))
@@ -267,10 +277,26 @@ def build_film(doc):
                 rgb=accent,
             ))
 
-        if previous_anchor is not None and mode in {"documentary", "explainer", "motion_graphics"}:
+        if previous_anchor is not None and mode in {"documentary", "explainer", "motion_graphics", "map_timeline"}:
             film.add(StringLine(previous_anchor, (x - 1120, -350),
                                 t_in=max(0.0, start - 0.18), dur=0.9, sag=0.08, width=10))
         previous_anchor = (x - 1120, -350)
+
+        if mode == "map_timeline":
+            # A chronological rail appears even when a chapter has no mappable location.
+            # Dates are shown only when the narration explicitly supports them.
+            date_label = _short(beat.get("timeline_date") or f"STEP {index + 1:02d}", 18).upper()
+            event_label = _short(beat.get("timeline_label") or hero or f"EVENT {index + 1:02d}", 26).upper()
+            if index == 0:
+                film.add(StringLine(
+                    (xs[0] - 420, 1880), (xs[-1] + 420, 1880),
+                    t_in=max(0.0, start + 0.04), dur=0.85, sag=0.0, width=18,
+                ))
+            film.add(MapPin(
+                x, 1880, label=f"{date_label} · {event_label}",
+                t_in=min(doc.duration - 0.05, start + 0.12),
+                label_side="right", size=0.82, label_size=76,
+            ))
 
         if mode == "cinematic":
             # Fewer, slower camera moves. The image is the hero, not a dashboard.
