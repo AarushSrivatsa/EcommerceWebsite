@@ -84,8 +84,8 @@ STYLE_PROFILES: Final[dict[str, dict[str, object]]] = {
             "Do not invent a sequence merely to fill a timeline."
         ),
         "visual_direction": (
-            "Build a map-led sequence. Use only real place names and dates supported by the narration "
-            "or research; leave timeline dates blank when the source does not provide them. Give each "
+            "Build a map-led sequence. Use only real place names and dates explicitly stated in the narration; "
+            "the visual planner does not infer missing dates. Leave timeline dates blank when absent. Give each "
             "paragraph one concise event label and use routes only when the narration describes travel, "
             "movement, expansion or a geographic connection."
         ),
