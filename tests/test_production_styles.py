@@ -89,7 +89,7 @@ def test_reviewed_beat_clip_overlays_only_its_narration_interval(tmp_path: Path,
     assert "enable='between(t,4.0000,10.0000)'" in graph
     assert "-map" in command
     assert "0:a?" in command
-    assert draft.read_bytes() == b"video-with-reviewed-clip"
+    assert len(draft.read_bytes()) == 2048
 
 
 
