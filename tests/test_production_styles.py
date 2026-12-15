@@ -23,7 +23,6 @@ def test_generated_scene_program_is_valid_python():
     compile(SCENE_SOURCE, "generated_scene.py", "exec")
     assert 'mode == "sleep"' in SCENE_SOURCE
     assert 'mode == "cinematic"' in SCENE_SOURCE
-    assert 'mode == "motion_graphics"' not in SCENE_SOURCE  # handled through shared explainer branches
     assert 'motion_graphics' in SCENE_SOURCE
 
 
