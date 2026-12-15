@@ -1,4 +1,5 @@
 """Per-beat video clip uploads for human-reviewed, provider-neutral animation."""
+import asyncio
 import uuid
 from pathlib import Path
 
@@ -18,17 +19,9 @@ router = APIRouter(
     tags=["beat videos"],
 )
 
-MAX_VIDEO_BYTES = 100 * 1024 * 1024
+from media.beat_assets import MAX_VIDEO_BYTES, validate_mp4
+
 ALLOWED_EXTENSIONS = {".mp4"}
-
-
-def _validate_mp4(data: bytes) -> None:
-    """Reject empty/non-MP4 payloads before they reach object storage."""
-    if not data:
-        raise HTTPException(422, "empty video file")
-    # ISO BMFF files contain an ftyp box near the beginning of the file.
-    if len(data) < 12 or b"ftyp" not in data[:32]:
-        raise HTTPException(415, "the uploaded file does not look like an MP4 video")
 
 
 @router.put("", response_model=SectionOut)
@@ -55,7 +48,10 @@ async def set_beat_video(
     data = await file.read(MAX_VIDEO_BYTES + 1)
     if len(data) > MAX_VIDEO_BYTES:
         raise HTTPException(413, "video clip exceeds the 100 MB upload limit")
-    _validate_mp4(data)
+    try:
+        await asyncio.to_thread(validate_mp4, data)
+    except ValueError as exc:
+        raise HTTPException(415, str(exc)) from exc
 
     revision = section.content_rev
     path = f"{script_id}/{section.id}-beat-{beat_index + 1}-{uuid.uuid4().hex[:10]}.mp4"
