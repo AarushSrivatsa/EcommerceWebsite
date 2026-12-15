@@ -146,6 +146,34 @@ async function removeBeatVideo(position: number, beatIndex: number) {
     `Video clip removed from beat ${beatIndex + 1}`,
   )) watchRender()
 }
+
+async function uploadBeatOverlay(event: Event, position: number, beatIndex: number, kind: 'character' | 'foreground') {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (!file.name.toLowerCase().endsWith('.png')) {
+    push('Upload a transparent PNG image.', 'error', 5000)
+    return
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    push('Transparent PNG overlays must be 15 MB or smaller.', 'error', 5000)
+    return
+  }
+  const label = kind === 'character' ? 'Character' : 'Foreground layer'
+  if (await run(
+    () => projectsStore.setBeatOverlay(id.value, position, beatIndex, kind, file),
+    `${label} added to beat ${beatIndex + 1}`,
+  )) watchRender()
+}
+
+async function removeBeatOverlay(position: number, beatIndex: number, kind: 'character' | 'foreground') {
+  const label = kind === 'character' ? 'Character' : 'Foreground layer'
+  if (await run(
+    () => projectsStore.removeBeatOverlay(id.value, position, beatIndex, kind),
+    `${label} removed from beat ${beatIndex + 1}`,
+  )) watchRender()
+}
 // ---- request changes (AI rewrite) ----
 const changeTarget = ref<number | null>(null)
 const rewriting = ref(false)
@@ -460,6 +488,51 @@ async function removeProject() {
                       >Remove clip</button>
                     </div>
                     <small class="storyboard-beat-clip-hint">Optional reviewed clip · MP4 · up to 100 MB · clip audio is ignored</small>
+                    <div v-if="beat.characterUrl || beat.foregroundUrl" class="storyboard-beat-layer-previews">
+                      <figure v-if="beat.characterUrl">
+                        <img :src="beat.characterUrl" alt="Character sprite" style="max-width: 90px; max-height: 110px; object-fit: contain;" />
+                        <figcaption>Character</figcaption>
+                      </figure>
+                      <figure v-if="beat.foregroundUrl">
+                        <img :src="beat.foregroundUrl" alt="Parallax foreground layer" style="max-width: 150px; max-height: 100px; object-fit: contain;" />
+                        <figcaption>Foreground layer</figcaption>
+                      </figure>
+                    </div>
+                    <div class="storyboard-beat-clip-controls">
+                      <label>
+                        Add character PNG
+                        <input
+                          type="file"
+                          accept="image/png,.png"
+                          :disabled="busy || s.videoStatus === 'processing'"
+                          @change="uploadBeatOverlay($event, s.position, index, 'character')"
+                        />
+                      </label>
+                      <button
+                        v-if="beat.characterUrl"
+                        type="button"
+                        :disabled="busy || s.videoStatus === 'processing'"
+                        @click="removeBeatOverlay(s.position, index, 'character')"
+                      >Remove character</button>
+                    </div>
+                    <div class="storyboard-beat-clip-controls">
+                      <label>
+                        Add foreground PNG
+                        <input
+                          type="file"
+                          accept="image/png,.png"
+                          :disabled="busy || s.videoStatus === 'processing'"
+                          @change="uploadBeatOverlay($event, s.position, index, 'foreground')"
+                        />
+                      </label>
+                      <button
+                        v-if="beat.foregroundUrl"
+                        type="button"
+                        :disabled="busy || s.videoStatus === 'processing'"
+                        @click="removeBeatOverlay(s.position, index, 'foreground')"
+                      >Remove foreground</button>
+                    </div>
+                    <small class="storyboard-beat-clip-hint">Transparent PNG only · up to 15 MB · character sprites float; foreground cutouts drift gently</small>
                   </div>
                 </article>
               </div>
