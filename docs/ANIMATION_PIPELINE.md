@@ -1,0 +1,40 @@
+# Animation implementation roadmap
+
+This project already has a procedural renderer. The goal is to grow it into a human-reviewed video-production workspace, not to automatically publish interchangeable AI clips.
+
+## Capability map
+
+| Animation approach | Current state | Planned next step |
+|---|---|---|
+| Motion graphics and kinetic typography | **Available** as the `motion_graphics` production style. It uses the Skia engine's timed text, cards, counters, lines, map elements and camera movement. | Add richer reusable diagram primitives and preview controls. |
+| Animated maps and timelines | Basic maps, pins and routes are already supported in documentary/explainer scenes when the visual plan provides real place names. | Add event timelines, route chapters and date-based map beats, with source-backed place validation. |
+| Animated illustrations / parallax | Still images can already be given procedural camera movement. | Add layered foreground/background assets and depth-aware movement; keep a reduced-motion option. |
+| Character-led 2D scenes | Not yet a dedicated animation system. A character image can be used as an ordinary visual asset, but there is no rig, lip-sync or character-consistency system. | Add a reusable character sheet and limited pose/face library before attempting automated rigging. |
+| AI-generated cinematic video | Not generated natively. The current renderer is a procedural animation engine, not a text-to-video provider. | Add optional provider adapters and a human-approved short-clip import/compositing workflow. This will require provider credentials, cost controls and clip provenance. |
+| Ambient / sleep visuals | The `sleep` style already has low-arousal camera drift, fewer cues and an ambient audio bed. | Add optional seamless ambient loops and scene continuity checks. |
+
+## Build order
+
+1. **Motion graphics** — first-class style and a reusable procedural visual language.
+2. **Maps and timelines** — strengthen the existing geographic primitives and add event chronology.
+3. **Illustration and parallax** — layered image composition with controlled camera depth.
+4. **Character scenes** — reusable character assets and limited repeatable actions.
+5. **Generated video clips** — optional provider integration or reviewed clip uploads, with attribution and cost tracking.
+6. **Ambient loops** — extend the sleep renderer with seamless, non-distracting motion.
+
+## Human-in-the-loop gates
+
+- The creator approves the outline/script before rendering.
+- Factual numbers, locations, dates and map routes must be grounded in the research material.
+- The creator reviews each storyboard beat and can replace an asset.
+- Generated video clips are optional inputs, not a mandatory dependency; review them for visual errors, licence terms and consistency.
+- The final cut, captions, sources and credits are reviewed before upload.
+
+## Guardrails
+
+- Keep procedural animation deterministic and testable.
+- Never use a generated visual as proof of a factual claim.
+- Retain the source, licence and credit metadata for reusable assets.
+- Do not silently fall back to the same stock scene for every paragraph.
+- Avoid mass-producing near-identical scripts or templates; the visual plan must follow the specific narration.
+- Sleep content should keep its low-stimulation pacing and should not inherit kinetic typography or startling effects.
