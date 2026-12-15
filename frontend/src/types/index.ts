@@ -34,6 +34,8 @@ export interface VisualBeat {
   counter?: { value: number; prefix?: string; suffix?: string; caption?: string } | null
   imageUrl: string | null
   imageOrigin?: 'commons' | 'user' | null
+  videoClipUrl?: string | null
+  videoClipOrigin?: 'user_upload' | null
   imageTitle?: string | null
   imageCredit?: string | null
   imageLicense?: string | null
