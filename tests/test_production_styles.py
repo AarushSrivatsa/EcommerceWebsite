@@ -10,6 +10,7 @@ def test_every_production_mode_has_a_distinct_look():
     expected = {
         "documentary": "wall",
         "explainer": "blueprint",
+        "motion_graphics": "blueprint",
         "editorial": "paper",
         "cinematic": "charcoal",
         "sleep": "night",
@@ -22,6 +23,8 @@ def test_generated_scene_program_is_valid_python():
     compile(SCENE_SOURCE, "generated_scene.py", "exec")
     assert 'mode == "sleep"' in SCENE_SOURCE
     assert 'mode == "cinematic"' in SCENE_SOURCE
+    assert 'mode == "motion_graphics"' not in SCENE_SOURCE  # handled through shared explainer branches
+    assert 'motion_graphics' in SCENE_SOURCE
 
 
 def test_unknown_mode_falls_back_safely():
@@ -34,6 +37,7 @@ def test_style_instructions_are_applied_to_the_requested_voice():
     assert "unhurried" in style_instructions("sleep").lower()
     assert "narrative" in style_instructions("sleep", "story").lower()
     assert "diagram" in style_instructions("explainer").lower()
+    assert "kinetic typography" in style_instructions("motion_graphics").lower()
     assert "document recreations" in style_instructions("editorial").lower()
 
 
