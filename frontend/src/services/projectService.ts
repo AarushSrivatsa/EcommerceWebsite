@@ -63,6 +63,8 @@ interface SectionDto {
     image_kind?: string | null
     section_title?: string | null
     map_places?: string[]
+    timeline_date?: string | null
+    timeline_label?: string | null
     counter?: { value: number; prefix?: string; suffix?: string; caption?: string } | null
     image_url?: string | null
     image_origin?: 'commons' | 'user' | null
@@ -150,6 +152,8 @@ function toSection(s: SectionDto): Section {
       imageKind: beat.image_kind ?? null,
       sectionTitle: beat.section_title ?? null,
       mapPlaces: beat.map_places ?? [],
+      timelineDate: beat.timeline_date ?? null,
+      timelineLabel: beat.timeline_label ?? null,
       counter: beat.counter ?? null,
       imageUrl: beat.image_url ?? null,
       imageOrigin: beat.image_origin ?? null,
