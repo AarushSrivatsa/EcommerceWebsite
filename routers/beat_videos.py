@@ -4,16 +4,13 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
-from sqlalchemy import select, update
 
 import deps
 import database.storage as storage
 from config import VIDEOS_BUCKET
-from database.initialization import SessionLocal
-from database.models import Section, State
 from routers.sections import SectionOut, section_out
 from media.production_styles import normalize_render_mode
-from media.beat_assets import MAX_VIDEO_BYTES, validate_mp4
+from media.beat_assets import MAX_VIDEO_BYTES, validate_mp4, mutate_beat_asset
 
 router = APIRouter(
     prefix="/scripts/{script_id}/sections/{position}/beats/{beat_index}/video",
@@ -56,43 +53,18 @@ async def set_beat_video(
     path = f"{script_id}/{section.id}-beat-{beat_index + 1}-{uuid.uuid4().hex[:10]}.mp4"
     await storage.upload_bytes(VIDEOS_BUCKET, path, data, "video/mp4")
 
-    old_path = None
-    updated = None
-    conflict = None
-    async with SessionLocal() as session:
-        async with session.begin():
-            current = (
-                await session.execute(
-                    select(Section).where(Section.id == section.id).with_for_update()
-                )
-            ).scalar_one_or_none()
-            if current is None:
-                conflict = (404, f"section {position} not found")
-            elif current.content_rev != revision:
-                conflict = (409, "the section changed during upload; refresh and try again")
-            elif current.video_status == "processing":
-                conflict = (409, "the scene started rendering; try the upload again when it finishes")
-            else:
-                plan = [dict(beat) for beat in (current.visual_plan or [])]
-                if beat_index >= len(plan):
-                    conflict = (404, f"storyboard beat {beat_index + 1} not found")
-                else:
-                    old_path = plan[beat_index].get("video_clip_path")
-                    plan[beat_index]["video_clip_path"] = path
-                    plan[beat_index]["video_clip_origin"] = "user_upload"
-                    plan[beat_index]["video_clip_filename"] = Path(file.filename or "clip.mp4").name[:160]
-                    current.visual_plan = plan
-                    current.content_rev += 1
-                    current.video_status = "pending"
-                    current.video_error = None
-                    await session.execute(
-                        update(State)
-                        .where(State.id == script_id, State.final_video_status == "ready")
-                        .values(final_video_status="outdated")
-                    )
-                    updated = current
-        if updated is not None:
-            await session.refresh(updated)
+    updated, old_path, conflict = await mutate_beat_asset(
+        script_id=script_id,
+        section_id=section.id,
+        revision=revision,
+        beat_index=beat_index,
+        fields=("video_clip_path", "video_clip_origin", "video_clip_filename"),
+        values={
+            "video_clip_path": path,
+            "video_clip_origin": "user_upload",
+            "video_clip_filename": Path(file.filename or "clip.mp4").name[:160],
+        },
+    )
 
     if conflict:
         await storage.delete_quiet(VIDEOS_BUCKET, [path])
@@ -114,42 +86,14 @@ async def remove_beat_video(script_id: uuid.UUID, position: int, beat_index: int
         raise HTTPException(409, "wait for the current scene render to finish before changing clips")
 
     revision = section.content_rev
-    old_path = None
-    updated = None
-    conflict = None
-    async with SessionLocal() as session:
-        async with session.begin():
-            current = (
-                await session.execute(
-                    select(Section).where(Section.id == section.id).with_for_update()
-                )
-            ).scalar_one_or_none()
-            if current is None:
-                conflict = (404, f"section {position} not found")
-            elif current.content_rev != revision:
-                conflict = (409, "the section changed; refresh and try again")
-            elif current.video_status == "processing":
-                conflict = (409, "the scene started rendering; try again when it finishes")
-            else:
-                plan = [dict(beat) for beat in (current.visual_plan or [])]
-                if beat_index >= len(plan):
-                    conflict = (404, f"storyboard beat {beat_index + 1} not found")
-                else:
-                    old_path = plan[beat_index].pop("video_clip_path", None)
-                    plan[beat_index].pop("video_clip_origin", None)
-                    plan[beat_index].pop("video_clip_filename", None)
-                    current.visual_plan = plan
-                    current.content_rev += 1
-                    current.video_status = "pending"
-                    current.video_error = None
-                    await session.execute(
-                        update(State)
-                        .where(State.id == script_id, State.final_video_status == "ready")
-                        .values(final_video_status="outdated")
-                    )
-                    updated = current
-        if updated is not None:
-            await session.refresh(updated)
+    updated, old_path, conflict = await mutate_beat_asset(
+        script_id=script_id,
+        section_id=section.id,
+        revision=revision,
+        beat_index=beat_index,
+        fields=("video_clip_path", "video_clip_origin", "video_clip_filename"),
+        values=None,
+    )
 
     if conflict:
         raise HTTPException(*conflict)
