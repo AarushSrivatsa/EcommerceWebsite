@@ -41,6 +41,7 @@ const typeHint: Record<VideoType, string> = {
 const renderModeOptions = [
   { value: 'documentary', label: 'Documentary', icon: 'book' as const, wpm: 145, bestFor: 'History, people, real events', description: 'Archival visuals, maps, evidence-board scenes and measured narration.' },
   { value: 'explainer', label: 'Explainer', icon: 'layers' as const, wpm: 155, bestFor: 'Science, technology, how things work', description: 'Diagrams, process visuals, counters and clear teaching moments.' },
+  { value: 'motion_graphics', label: 'Motion graphics', icon: 'activity' as const, wpm: 150, bestFor: 'Concepts, systems, visual explanations', description: 'Kinetic typography, animated sequences, comparisons and connected diagrams.' },
   { value: 'editorial', label: 'Editorial', icon: 'pencil' as const, wpm: 145, bestFor: 'Ideas, culture, research, commentary', description: 'Paper textures, document recreations, typography and annotations.' },
   { value: 'cinematic', label: 'Cinematic', icon: 'film' as const, wpm: 135, bestFor: 'Narratives, biographies, immersive stories', description: 'Image-led scenes, deliberate camera movement and atmospheric sound.' },
   { value: 'sleep', label: 'Facts to fall asleep to', icon: 'clock' as const, wpm: 110, bestFor: 'Gentle curiosity, winding down, long listens', description: 'Calm factual narration, longer pauses, serene imagery and a soft ambient bed.' },
@@ -49,6 +50,7 @@ const renderModeOptions = [
 const renderModeHint: Record<NewProjectForm['renderMode'], string> = {
   documentary: 'Archival images, evidence-board scenes, maps, camera movement and restrained sound design.',
   explainer: 'Animated diagrams, maps, counters, visual comparisons and clear teaching moments.',
+  motion_graphics: 'Kinetic typography, animated diagrams, visual comparisons, timelines and connected ideas.',
   editorial: 'Paper textures, recreated documents, magazine-like typography and animated annotations.',
   cinematic: 'Image-led storytelling, slow camera moves, dramatic composition and atmospheric sound.',
   sleep: 'Gentle factual writing, slower narration, longer pauses, serene imagery and soft ambient audio.',
