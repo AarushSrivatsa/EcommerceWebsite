@@ -35,8 +35,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install FFmpeg for real compositor tests
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: python -m pip install --upgrade pip pytest 'Pillow>=10,<13'
+      - run: python -m pip install --upgrade pip pytest
       - run: python -m compileall -q aiagent database media routers tests
       - run: python -m pytest tests -q
