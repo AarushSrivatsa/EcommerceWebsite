@@ -532,6 +532,94 @@ def _run_commons_credits(script: Path, project: Path) -> str:
     return (result.stdout or "").strip()
 
 
+def _overlay_video_clips(
+    draft: Path,
+    video_clip_paths: list[Path | None] | None,
+    paragraph_durations: list[float] | None,
+    duration_sec: float,
+    working_dir: Path,
+) -> None:
+    """Overlay reviewed user clips on their narration-aligned beat intervals.
+
+    The app's original narration/music mix remains the only audio track. Uploaded
+    clip audio is ignored. Short clips loop to fill their beat; long clips are
+    trimmed. Missing beat clips leave the procedural scene untouched.
+    """
+    clips = list(video_clip_paths or [])
+    if not any(clips):
+        return
+    durations = _normalise_durations(paragraph_durations, len(clips), max(0.8, duration_sec))
+    inputs: list[str] = ["-i", str(draft)]
+    filters = ["[0:v]setpts=PTS-STARTPTS[base0]"]
+    previous = "[base0]"
+    source_index = 1
+    cursor = 0.0
+    has_overlay = False
+
+    for beat_index, (clip, beat_duration) in enumerate(zip(clips, durations)):
+        start = cursor
+        end = cursor + beat_duration
+        cursor = end
+        if clip is None:
+            continue
+        clip = Path(clip)
+        if not clip.is_file():
+            raise FileNotFoundError(f"uploaded beat clip is missing: {clip}")
+
+        inputs.extend(["-stream_loop", "-1", "-i", str(clip)])
+        clip_label = f"beat_clip_{beat_index}"
+        mixed_label = f"beat_mix_{beat_index}"
+        filters.append(
+            f"[{source_index}:v]"
+            "scale=1280:720:force_original_aspect_ratio=increase,"
+            "crop=1280:720,setsar=1,fps=30,"
+            f"trim=duration={beat_duration:.4f},"
+            f"setpts=PTS-STARTPTS+{start:.4f}/TB"
+            f"[{clip_label}]"
+        )
+        filters.append(
+            f"{previous}[{clip_label}]"
+            "overlay=0:0:eof_action=pass:shortest=0:"
+            f"enable='between(t,{start:.4f},{end:.4f})'"
+            f"[{mixed_label}]"
+        )
+        previous = f"[{mixed_label}]"
+        source_index += 1
+        has_overlay = True
+
+    if not has_overlay:
+        return
+
+    filters.append(f"{previous}format=yuv420p[outv]")
+    overlaid = draft.with_name(f"{draft.stem}-with-clips{draft.suffix}")
+    overlaid.unlink(missing_ok=True)
+    command = [
+        "ffmpeg", "-y", *inputs,
+        "-filter_complex", ";".join(filters),
+        "-map", "[outv]",
+        "-map", "0:a?",
+        "-c:v", "libx264",
+        "-preset", "veryfast",
+        "-crf", "18",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "copy",
+        "-movflags", "+faststart",
+        str(overlaid),
+    ]
+    result = subprocess.run(
+        command,
+        cwd=working_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode or not overlaid.is_file() or overlaid.stat().st_size < 1024:
+        details = (result.stderr or result.stdout or "ffmpeg produced no overlaid video").strip()
+        overlaid.unlink(missing_ok=True)
+        raise RuntimeError(f"beat clip compositing failed: {details[-1800:]}")
+    os.replace(overlaid, draft)
+
+
 def render_full_skill_video(
     *,
     story_text: str,
@@ -543,6 +631,7 @@ def render_full_skill_video(
     image_paths: list[Path | None],
     project_title: str,
     section_position: int,
+    video_clip_paths: list[Path | None] | None = None,
     video_type: str | None = None,
     render_mode: str = "documentary",
     research_sources: list[dict] | None = None,
@@ -642,6 +731,14 @@ def render_full_skill_video(
 
     if not draft.is_file() or draft.stat().st_size < 1024:
         raise RuntimeError("upstream Cinematic Skill renderer did not create a valid MP4")
+    if video_clip_paths:
+        _overlay_video_clips(
+            draft,
+            video_clip_paths,
+            paragraph_durations,
+            duration_sec,
+            project,
+        )
     shutil.copy2(draft, output_path)
     # Sidecars are retained beside the MP4 for the API to upload alongside the scene.
     if (project / "credits.md").exists():
