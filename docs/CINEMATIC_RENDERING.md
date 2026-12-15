@@ -20,6 +20,7 @@ The scene renderer is procedural animation, not a text-to-video model. It animat
 - `map_timeline` — source-backed locations, animated map pins/routes and event markers aligned to narration.
 - `living_illustration` — reusable paintings/engravings and illustrated scenes with restrained camera travel; this is not frame-by-frame character or object animation.
 - Storyboard beat video — optional user-uploaded MP4 overrides for a single narration beat; clips are looped/trimmed to the beat duration, cropped to 16:9, and their audio is ignored.
+- Transparent PNG overlays — attach one character sprite and one foreground cutout per beat. Character sprites float gently; foreground cutouts drift slightly. Both require transparent PNG files supplied by the creator and are composited without replacing the narration audio.
 - `editorial` — paper-like layouts, document recreations, typography and annotations.
 - `cinematic` — image-led scenes with slower camera movement and restrained overlays.
 - `sleep` — low-arousal imagery, slow drift, reduced sound cues and an ambient bed.
