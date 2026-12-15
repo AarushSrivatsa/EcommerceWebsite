@@ -68,6 +68,8 @@ interface SectionDto {
     counter?: { value: number; prefix?: string; suffix?: string; caption?: string } | null
     image_url?: string | null
     image_origin?: 'commons' | 'user' | null
+    video_clip_url?: string | null
+    video_clip_origin?: 'user_upload' | null
     image_title?: string | null
     image_credit?: string | null
     image_license?: string | null
@@ -157,6 +159,8 @@ function toSection(s: SectionDto): Section {
       counter: beat.counter ?? null,
       imageUrl: beat.image_url ?? null,
       imageOrigin: beat.image_origin ?? null,
+      videoClipUrl: beat.video_clip_url ?? null,
+      videoClipOrigin: beat.video_clip_origin ?? null,
       imageTitle: beat.image_title ?? null,
       imageCredit: beat.image_credit ?? null,
       imageLicense: beat.image_license ?? null,
@@ -232,6 +236,16 @@ export async function addSection(id: string, text: string, position?: number): P
 
 export async function rewriteSection(id: string, position: number, instruction: string): Promise<Section> {
   return toSection(await api.post<SectionDto>(`/scripts/${id}/sections/${position}/rewrite`, { instruction }))
+}
+
+export async function setBeatVideoClip(id: string, position: number, beatIndex: number, file: File): Promise<Section> {
+  const form = new FormData()
+  form.append('file', file)
+  return toSection(await api.put<SectionDto>(`/scripts/${id}/sections/${position}/beats/${beatIndex}/video`, form))
+}
+
+export async function removeBeatVideoClip(id: string, position: number, beatIndex: number): Promise<Section> {
+  return toSection(await api.delete<SectionDto>(`/scripts/${id}/sections/${position}/beats/${beatIndex}/video`))
 }
 
 export async function setSectionImage(id: string, position: number, file: File): Promise<Section> {
