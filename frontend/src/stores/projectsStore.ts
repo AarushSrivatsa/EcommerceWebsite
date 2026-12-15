@@ -103,6 +103,16 @@ export const projectsStore = {
     await this.refreshProject(id)
   },
 
+  async setBeatVideoClip(id: string, position: number, beatIndex: number, file: File) {
+    setSection(id, await service.setBeatVideoClip(id, position, beatIndex, file))
+    await this.refreshProject(id)
+  },
+
+  async removeBeatVideoClip(id: string, position: number, beatIndex: number) {
+    setSection(id, await service.removeBeatVideoClip(id, position, beatIndex))
+    await this.refreshProject(id)
+  },
+
   async removeSectionImage(id: string, position: number) {
     setSection(id, await service.removeSectionImage(id, position))
     await this.refreshProject(id)
