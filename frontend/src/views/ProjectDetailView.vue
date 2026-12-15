@@ -433,6 +433,7 @@ async function removeProject() {
                     playsinline
                     preload="metadata"
                     class="storyboard-beat-video"
+                    style="width: 100%; aspect-ratio: 16 / 9; object-fit: cover;"
                   />
                   <img v-else-if="beat.imageUrl" :src="beat.imageUrl" :alt="beat.visual || 'Storyboard image'" loading="lazy" />
                   <div v-else class="storyboard-placeholder"><AppIcon name="image" :size="20" /><span>Graphic scene</span></div>
